@@ -167,6 +167,18 @@ test('tenant sees the price and fee breakdown, pays, and the token is vended OTA
   const me = await api.call('GET', '/v1/tenant/me', { token: tenantToken });
   assert.equal(me.body.tenant.debt, 800);
 
+  // The owner is told, once, what this payment pays out to them and where.
+  const on = (await api.call('GET', '/v1/landlord/notifications', { token: landlordToken })).body.data
+    .filter((n) => n.kind === 'payment');
+  assert.equal(on.length, 1);
+  assert.equal(on[0].title, '₦2,000.00 coming to you');
+  assert.match(on[0].body, /The tenant on meter 47001234567 .*paid ₦2,0\d\d\.\d\d\. ₦2,000\.00 will be paid into your Access Bank account ending 6789 with your daily payout\./);
+  const { sentEmails } = await import('../src/providers/email.js');
+  const mail = sentEmails.find((m) => m.subject === '₦2,000.00 coming to you');
+  assert.ok(mail, 'emailed to the owner');
+  assert.equal(mail.to, 'gabriel@example.com');
+  assert.match(mail.text, /Power: ₦1,800\.00\nOld debt recovered: ₦200\.00\nTo you: ₦2,000\.00/);
+
   // Duplicate confirmations (webhook + redirect + poll) never vend twice.
   const vendsBefore = geni().receipt;
   await settlePayment(p.body.reference, { source: 'webhook' });

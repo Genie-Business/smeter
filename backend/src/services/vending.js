@@ -14,6 +14,7 @@ import { payments } from '../providers/payments.js';
 import { badRequest, conflict, notFound, upstream } from '../util/errors.js';
 import { koboToNaira } from '../util/http.js';
 import { notify } from './notifications.js';
+import { notifyOwnerOfPayment } from './owner-payments.js';
 import { grossUp, quote } from './pricing.js';
 import { accrueServiceCharge, applyServicePayment, serviceInput } from './service-charge.js';
 import { getTariffSettings, paymentParams } from './settings.js';
@@ -185,7 +186,10 @@ export async function settlePayment(reference, { source = 'callback' } = {}) {
       });
       return getPurchase(reference);
     }
-    if ((await setStatus(reference, 'pending', 'paid', { paid_at: now() })) && source === 'audit') {
+    const nowPaid = await setStatus(reference, 'pending', 'paid', { paid_at: now() });
+    // The owner hears once, as soon as the money is in, what will be paid out to them.
+    if (nowPaid) await notifyOwnerOfPayment(await getPurchase(reference));
+    if (nowPaid && source === 'audit') {
       await notify({
         recipientType: 'landlord', recipientId: purchase.landlord_id, kind: 'audit',
         title: 'Late payment reconciled',
@@ -281,11 +285,6 @@ export async function vend(reference) {
       : manualMode
         ? `Enter ${formatToken(minted.token)} on your meter remote to load ${units}.`
         : `Your meter is offline. Enter ${formatToken(minted.token)} on your meter remote to load ${units}.`,
-  });
-  await notify({
-    recipientType: 'landlord', recipientId: p.landlord_id, kind: 'payment',
-    title: 'Payment received',
-    body: `Meter ${p.meter_id} bought ${units} for ${naira(p.amount_kobo)}.`,
   });
   return getPurchase(reference);
 }

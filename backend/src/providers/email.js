@@ -83,6 +83,19 @@ export function inviteEmail({ to, ownerName, meterId }) {
   return { to, subject, text, html };
 }
 
+/** Owner's notice of a confirmed payment and their share of it. */
+export function ownerPaymentEmail({ to, ownerName, title, paid, payout, reference, lines, total }) {
+  const subject = title;
+  const text = [`${paid} ${payout}`, '', ...lines.map((l) => `${l.label}: ${l.amount}`), `To you: ${total}`, '', `Reference ${reference}`].join('\n');
+  const rows = lines.map((l) => `<tr><td style="padding:6px 0;color:#62615d">${esc(l.label)}</td><td align="right" style="padding:6px 0">${esc(l.amount)}</td></tr>`).join('');
+  const html = layout(title, `<p style="margin:0 0 6px">Hi ${esc(String(ownerName ?? '').split(/\s+/)[0] || 'there')},</p>
+<p style="margin:0 0 12px">${esc(paid)} ${esc(payout)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e7e4ec;margin:8px 0">${rows}
+<tr><td style="padding:10px 0;border-top:1px solid #e7e4ec;font-weight:700">To you</td><td align="right" style="padding:10px 0;border-top:1px solid #e7e4ec;font-weight:700;color:#9d10a9">${esc(total)}</td></tr></table>
+<p style="margin:8px 0 0;font-size:13px;color:#62615d">Reference ${esc(reference)}. Payouts are made by Paystack on the schedule you chose in the smeter app.</p>`);
+  return { to, subject, text, html };
+}
+
 /** j***@example.com */
 export function maskEmail(address) {
   const [user, domain] = String(address ?? '').split('@');
