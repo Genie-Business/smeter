@@ -76,6 +76,8 @@ ALTER TABLE landlords ADD COLUMN IF NOT EXISTS deleted_at TEXT;
 --   tenant_per_purchase: each purchase pays for the days its units should last
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS service_payer TEXT NOT NULL DEFAULT 'owner'
   CHECK (service_payer IN ('owner','tenant_monthly','tenant_per_purchase'));
+-- New meters default to the tenant paying monthly (existing meters keep their setting).
+ALTER TABLE meters ALTER COLUMN service_payer SET DEFAULT 'tenant_monthly';
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS service_due_kobo BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS service_owner_due_kobo BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS service_billed_until TEXT;

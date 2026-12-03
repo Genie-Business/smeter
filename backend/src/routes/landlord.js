@@ -324,7 +324,8 @@ const meterBody = z.object({
   debtRecoveryPercent: z.coerce.number().min(0).max(100).optional().default(0),
   deliveryMode: z.enum(['ota', 'manual']).optional().default('ota'),
   // Who pays the GPRS service charge (automatic delivery only).
-  servicePayer: z.enum(SERVICE_PAYERS).optional().default('owner'),
+  // New meters default to the tenant paying monthly, so the owner's share isn't used up.
+  servicePayer: z.enum(SERVICE_PAYERS).optional().default('tenant_monthly'),
   ...dualSourceFields,
 });
 

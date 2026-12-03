@@ -315,7 +315,7 @@ class _AddMeterScreenState extends ConsumerState<AddMeterScreen> {
   final _debt = TextEditingController();
   final _percent = TextEditingController(text: '10');
   String _mode = 'ota';
-  String _servicePayer = 'owner';
+  String _servicePayer = 'tenant_monthly';
   bool _dualSource = false;
   bool _prepaidB = false;
   final _labelA = TextEditingController(text: 'Grid');

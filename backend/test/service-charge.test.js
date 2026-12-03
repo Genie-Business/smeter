@@ -38,7 +38,7 @@ async function buy(amount) {
   return { quote: p.body.quote, purchase: r.body.purchase };
 }
 
-test('setup: owner, GPRS meter (owner pays by default), tenant', async () => {
+test('setup: owner, GPRS meter (the tenant pays monthly by default), tenant', async () => {
   const reg = await api.call('POST', '/v1/auth/landlord/register', {
     body: { fullName: 'Service Owner', email: 'svc@example.com', phone: '08035550001', password: 'correct-horse' },
   });
@@ -51,8 +51,11 @@ test('setup: owner, GPRS meter (owner pays by default), tenant', async () => {
   assert.equal(add.status, 201, add.text);
   assert.deepEqual(
     { payer: add.body.meter.service.payer, fee: add.body.meter.service.monthlyFee, gprs: add.body.meter.service.gprs },
-    { payer: 'owner', fee: 1500, gprs: true },
+    { payer: 'tenant_monthly', fee: 1500, gprs: true },
   );
+  // The owner-pays case comes first below.
+  const toOwner = await api.call('PATCH', `/v1/landlord/meters/${METER}`, { token: owner, body: { servicePayer: 'owner' } });
+  assert.equal(toOwner.body.meter.service.payer, 'owner');
   const start = await api.call('POST', '/v1/auth/tenant/start', { body: { meterId: METER } });
   const verify = await api.call('POST', '/v1/auth/tenant/verify', { body: { meterId: METER, code: start.body.devCode } });
   tenant = verify.body.token;
