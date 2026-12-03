@@ -8,7 +8,7 @@ class PowerSource {
 
   PowerSource.fromJson(Map<String, dynamic> j)
     : key = j['key'] as String? ?? 'a',
-      label = j['label'] as String? ?? 'Grid',
+      label = j['label'] as String? ?? 'PO 1',
       prepaid = j['prepaid'] as bool? ?? true;
 
   /// 'a' (the meter's main supply) or 'b' (the accessory's).
@@ -21,6 +21,25 @@ class PowerSource {
   static List<PowerSource> listFrom(Object? j) => [
     for (final s in (j as List? ?? const [])) PowerSource.fromJson(Map<String, dynamic>.from(s as Map)),
   ];
+}
+
+/// Which power option (PO 1 / PO 2) a two-option meter is running on. During a
+/// demo started from the admin dashboard, [switchesAt] is when it moves to [next].
+class ActivePower {
+  ActivePower.fromJson(Map<String, dynamic> j)
+    : source = j['source'] as String? ?? 'a',
+      label = j['label'] as String? ?? 'PO 1',
+      next = j['next'] as String?,
+      switchesAt = DateTime.tryParse(j['switchesAt'] as String? ?? '')?.toLocal(),
+      demo = j['demo'] as bool? ?? false;
+
+  static ActivePower? from(Object? j) => j is Map ? ActivePower.fromJson(Map<String, dynamic>.from(j)) : null;
+
+  final String source;
+  final String label;
+  final String? next;
+  final DateTime? switchesAt;
+  final bool demo;
 }
 
 class Purchase {
@@ -160,6 +179,7 @@ class TenantProfile {
       deliveryMode = j['deliveryMode'] as String? ?? 'ota',
       dualSource = j['dualSource'] as bool? ?? false,
       sources = PowerSource.listFrom(j['sources']),
+      power = ActivePower.from(j['power']),
       service = MeterService.from(j['service']);
 
   final String meterId;
@@ -186,6 +206,7 @@ class TenantProfile {
   /// True when the meter has the accessory metering a second power source.
   final bool dualSource;
   final List<PowerSource> sources;
+  final ActivePower? power;
   final MeterService? service;
 
   bool get isManual => deliveryMode == 'manual';
@@ -284,6 +305,7 @@ class Meter {
       deliveryMode = j['deliveryMode'] as String? ?? 'ota',
       dualSource = j['dualSource'] as bool? ?? false,
       sources = PowerSource.listFrom(j['sources']),
+      power = ActivePower.from(j['power']),
       service = MeterService.from(j['service']);
 
   final String meterId;
@@ -302,10 +324,11 @@ class Meter {
   final String deliveryMode;
   final bool dualSource;
   final List<PowerSource> sources;
+  final ActivePower? power;
   final MeterService? service;
 
-  PowerSource get sourceA => sources.firstWhere((s) => s.key == 'a', orElse: () => const PowerSource(key: 'a', label: 'Grid', prepaid: true));
-  PowerSource get sourceB => sources.firstWhere((s) => s.key == 'b', orElse: () => const PowerSource(key: 'b', label: 'Generator', prepaid: false));
+  PowerSource get sourceA => sources.firstWhere((s) => s.key == 'a', orElse: () => const PowerSource(key: 'a', label: 'PO 1', prepaid: true));
+  PowerSource get sourceB => sources.firstWhere((s) => s.key == 'b', orElse: () => const PowerSource(key: 'b', label: 'PO 2', prepaid: false));
 
   bool get isManual => deliveryMode == 'manual';
   bool get isOff => relayState.startsWith('disconnect');
@@ -328,7 +351,8 @@ class LiveReading {
       amps = _d(j['amps']),
       kw = _d(j['kw']),
       alarms = [for (final a in (j['alarms'] as List? ?? const [])) a.toString()],
-      relayState = j['relayState'] as String? ?? 'connected';
+      relayState = j['relayState'] as String? ?? 'connected',
+      power = ActivePower.from(j['power']);
 
   final String mode;
   final bool online;
@@ -341,6 +365,9 @@ class LiveReading {
   /// Status flags the meter sends with its readings, e.g. "Terminal cover open".
   final List<String> alarms;
   final String relayState;
+
+  /// The live power option on a two-option meter (null with one).
+  final ActivePower? power;
 }
 
 class UsagePoint {

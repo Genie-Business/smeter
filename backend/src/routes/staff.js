@@ -18,6 +18,7 @@ import { asUpstream, GeniClient } from '../geni/client.js';
 import { geni, geniMode, refreshGeni } from '../geni/index.js';
 import { applyDualSource, dualSourceFields } from '../services/dual-source.js';
 import { notify } from '../services/notifications.js';
+import { setPoDemo } from '../services/po-demo.js';
 import { liveReading } from '../services/usage.js';
 import { landlordPurchaseDto } from '../services/vending.js';
 import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/errors.js';
@@ -261,6 +262,16 @@ staffRoutes.patch('/meters/:meterId', requireStaff({ role: 'owner' }), async (re
       body: `smeter support ${updated.dual_source ? 'set up two power sources' : 'switched off the second power source'} on meter ${meter.meter_id}.`,
     });
   }
+  res.json({ meter: meterDto(updated) });
+});
+
+// Power-option demo: start a timed PO 1 → PO 2 switch on a two-option meter, or stop it.
+staffRoutes.post('/meters/:meterId/po-demo', requireStaff({ role: 'owner' }), async (req, res) => {
+  const meter = await db().get("SELECT * FROM meters WHERE meter_id = ? AND status != 'removed'", req.params.meterId);
+  if (!meter) throw notFound('Meter not found');
+  const body = parse(z.object({ action: z.enum(['start', 'stop']), minutes: z.coerce.number().int().min(1).max(120).optional() }), req.body);
+  if (body.action === 'start' && !meter.dual_source) throw badRequest('Turn on two power sources for this meter first');
+  const updated = await setPoDemo(meter, { action: body.action, minutes: body.minutes ?? 5 });
   res.json({ meter: meterDto(updated) });
 });
 

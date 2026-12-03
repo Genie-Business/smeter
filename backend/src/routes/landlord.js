@@ -408,7 +408,7 @@ landlordRoutes.post('/meters', async (req, res) => {
     }
   }
   await db().run(
-    `UPDATE meters SET dual_source = ?, source_a_label = COALESCE(?, 'Grid'), source_b_label = COALESCE(?, 'Generator'),
+    `UPDATE meters SET dual_source = ?, source_a_label = COALESCE(?, 'PO 1'), source_b_label = COALESCE(?, 'PO 2'),
        source_b_prepaid = ? WHERE meter_id = ?`,
     Boolean(body.dualSource), body.sourceALabel ?? null, body.sourceBLabel ?? null,
     Boolean(body.dualSource && body.sourceBPrepaid), body.meterId,

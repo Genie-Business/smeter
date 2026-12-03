@@ -39,13 +39,21 @@ class _LiveDisplayCardState extends State<LiveDisplayCard> {
     super.dispose();
   }
 
+  Timer? _tick; // 1 s countdown while a power-option switch is coming up
+
   void _start() {
     _stop();
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _reading?.power?.switchesAt != null) setState(() {});
+    });
   }
 
-  void _stop() => _timer?.cancel();
+  void _stop() {
+    _timer?.cancel();
+    _tick?.cancel();
+  }
 
   Future<void> _refresh() async {
     if (SchedulerBinding.instance.lifecycleState != AppLifecycleState.resumed && _reading != null) return;
@@ -93,9 +101,49 @@ class _LiveDisplayCardState extends State<LiveDisplayCard> {
           _Gauge(label: 'Current', value: r?.amps, unit: 'A', digits: 1, icon: Icons.waves_rounded),
           _Gauge(label: 'Load', value: r?.kw, unit: 'kW', digits: 2, icon: Icons.speed_rounded),
         ]),
+        if (r?.power != null) ...[
+          const SizedBox(height: Space.md),
+          PowerOptionBanner(power: r!.power!),
+        ],
         if (r != null && r.alarms.isNotEmpty) ...[
           const SizedBox(height: Space.md),
           Text('Meter reports: ${r.alarms.join(' · ')}', style: SmeterText.caption(color: SmeterColors.warn)),
+        ],
+      ]),
+    );
+  }
+}
+
+/// "Running on PO 1 · switches to PO 2 in 4:32", for a two-option meter.
+class PowerOptionBanner extends StatelessWidget {
+  const PowerOptionBanner({super.key, required this.power});
+
+  final ActivePower power;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = power.switchesAt;
+    String? countdown;
+    if (at != null) {
+      final left = at.difference(DateTime.now());
+      countdown = left.isNegative
+          ? 'Switching to ${power.next ?? 'the next option'}…'
+          : 'Switches to ${power.next ?? 'the next option'} in ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}';
+    }
+    final onB = power.source == 'b';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+      decoration: BoxDecoration(
+        color: onB ? SmeterColors.primaryTint : SmeterColors.successSoft,
+        borderRadius: BorderRadius.circular(Radii.md),
+      ),
+      child: Row(children: [
+        Icon(Icons.bolt_rounded, size: 20, color: onB ? SmeterColors.primary : SmeterColors.success),
+        const SizedBox(width: Space.sm),
+        Text('Running on ${power.label}', style: SmeterText.bodyStrong()),
+        if (countdown != null) ...[
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(countdown, textAlign: TextAlign.end, style: SmeterText.caption(color: SmeterColors.inkSoft))),
         ],
       ]),
     );

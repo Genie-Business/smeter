@@ -9,6 +9,7 @@
 import { db, now } from '../db.js';
 import { geni, geniMode } from '../geni/index.js';
 import { notify } from './notifications.js';
+import { settleAllPoDemos, settlePoDemo } from './po-demo.js';
 
 const PHASE_RECHECK_MS = 24 * 60 * 60 * 1000;
 const TASK_RECHECK_MS = 10 * 1000; // absorbs the app's 5s polling
@@ -89,7 +90,7 @@ export async function syncPhase(meter, { force = false } = {}) {
 
 /** Phase type, then any pending power switch. */
 export async function refreshMeter(meter) {
-  return syncRelay(await syncPhase(meter));
+  return settlePoDemo(await syncRelay(await syncPhase(meter)));
 }
 
 /** Confirm (or hand back) tokens pushed over GPRS in the last week. */
@@ -133,4 +134,5 @@ export async function syncAll() {
   );
   for (const m of pending) await syncRelay(m, { force: true });
   await syncDeliveries({ limit: 50 });
+  await settleAllPoDemos();
 }

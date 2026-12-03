@@ -131,8 +131,16 @@ ALTER TABLE purchases ADD COLUMN IF NOT EXISTS service_owner_kobo BIGINT NOT NUL
 -- source B the accessory's. Each source has its own price; source B is only
 -- prepaid (second-rate S2 tokens) when the owner turns that on.
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS dual_source BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE meters ADD COLUMN IF NOT EXISTS source_a_label TEXT NOT NULL DEFAULT 'Grid';
-ALTER TABLE meters ADD COLUMN IF NOT EXISTS source_b_label TEXT NOT NULL DEFAULT 'Generator';
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS source_a_label TEXT NOT NULL DEFAULT 'PO 1';
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS source_b_label TEXT NOT NULL DEFAULT 'PO 2';
+-- The two power options are called PO 1 and PO 2 (power options) by default.
+ALTER TABLE meters ALTER COLUMN source_a_label SET DEFAULT 'PO 1';
+ALTER TABLE meters ALTER COLUMN source_b_label SET DEFAULT 'PO 2';
+-- Power-option demo (admin dashboard): when it started, minutes on PO 1 before the
+-- switch to PO 2, and when the switch was announced.
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS po_demo_started_at TEXT;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS po_demo_minutes INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS po_demo_switched_at TEXT;
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS source_b_prepaid BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE landlords ADD COLUMN IF NOT EXISTS unit_price_b_kobo BIGINT NOT NULL DEFAULT 0;  -- price per kWh on source B
 ALTER TABLE landlords ADD COLUMN IF NOT EXISTS tariff_id_b TEXT;                              -- head-end tariff for source B (S2)

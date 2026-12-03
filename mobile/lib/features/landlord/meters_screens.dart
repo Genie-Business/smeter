@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
+import '../tenant/live_display.dart' show PowerOptionBanner;
 import '../tenant/tenant_profile_screen.dart' show MeterCard;
 import 'landlord_actions.dart';
 import 'landlord_home_screen.dart' show LandlordTransactionRow;
@@ -318,8 +319,8 @@ class _AddMeterScreenState extends ConsumerState<AddMeterScreen> {
   String _servicePayer = 'tenant_monthly';
   bool _dualSource = false;
   bool _prepaidB = false;
-  final _labelA = TextEditingController(text: 'Grid');
-  final _labelB = TextEditingController(text: 'Generator');
+  final _labelA = TextEditingController(text: 'PO 1');
+  final _labelB = TextEditingController(text: 'PO 2');
   bool _recoverDebt = false;
   MeterCheck? _check;
   String? _checkedId;
@@ -370,8 +371,8 @@ class _AddMeterScreenState extends ConsumerState<AddMeterScreen> {
         if (_mode == 'ota') 'servicePayer': _servicePayer,
         if (_dualSource) ...{
           'dualSource': true,
-          'sourceALabel': _labelA.text.trim().isEmpty ? 'Grid' : _labelA.text.trim(),
-          'sourceBLabel': _labelB.text.trim().isEmpty ? 'Generator' : _labelB.text.trim(),
+          'sourceALabel': _labelA.text.trim().isEmpty ? 'PO 1' : _labelA.text.trim(),
+          'sourceBLabel': _labelB.text.trim().isEmpty ? 'PO 2' : _labelB.text.trim(),
           'sourceBPrepaid': _prepaidB,
         },
         if (_first.text.trim().isNotEmpty) 'tenantFirstName': _first.text.trim(),
@@ -508,12 +509,12 @@ class _AddMeterScreenState extends ConsumerState<AddMeterScreen> {
                 TextFormField(
                   controller: _labelA,
                   maxLength: 24,
-                  decoration: const InputDecoration(labelText: 'Main supply name', hintText: 'Grid'),
+                  decoration: const InputDecoration(labelText: 'Main supply name', hintText: 'PO 1'),
                 ),
                 TextFormField(
                   controller: _labelB,
                   maxLength: 24,
-                  decoration: const InputDecoration(labelText: 'Second source name', hintText: 'Generator, Solar…'),
+                  decoration: const InputDecoration(labelText: 'Second source name', hintText: 'PO 2'),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -767,6 +768,11 @@ class MeterDetailScreen extends ConsumerWidget {
                   if (d.live?.volts != null) KeyValueRow('Voltage', '${d.live!.volts!.toStringAsFixed(0)} V'),
                   if (d.live?.kw != null) KeyValueRow('Load', '${d.live!.kw!.toStringAsFixed(2)} kW'),
                   if (d.live?.alarms.isNotEmpty ?? false) KeyValueRow('Meter reports', d.live!.alarms.join(' · '), valueColor: SmeterColors.warn),
+                  if ((d.live?.power ?? m.power) != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                      child: PowerOptionBanner(power: (d.live?.power ?? m.power)!),
+                    ),
                   KeyValueRow(
                     'Supply',
                     switch (m.relayState) {

@@ -1,5 +1,6 @@
 // Usage analytics, the tenant's remaining-units estimate and the live "virtual
 // display", all derived from the head-end's load-profile curves.
+import { activePower } from './po-demo.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { geni } from '../geni/index.js';
@@ -104,7 +105,7 @@ async function readings(meter, from, to) {
 /** Readings of source B as plain { at, kwh } rows, for bucketConsumption. */
 const sourceB = (rs) => rs.map((r) => ({ at: r.at, kwh: r.kwhB }));
 
-const sourceLabels = (meter) => ({ a: meter.source_a_label || 'Grid', b: meter.source_b_label || 'Generator' });
+const sourceLabels = (meter) => ({ a: meter.source_a_label || 'PO 1', b: meter.source_b_label || 'PO 2' });
 
 function summarise(win, totals, nowTs) {
   // Buckets that haven't started yet are null (not 0) so charts stop at "now"
@@ -316,10 +317,10 @@ const liveCache = new Map();
 export async function liveReading(meter) {
   // No GPRS link in manual mode: never poll the head-end.
   if (meter.delivery_mode === 'manual') {
-    return { mode: 'manual', online: false, lastSeen: null, readingAt: null, volts: null, amps: null, kw: null, meterBalanceKwh: null, alarms: [], relayState: meter.relay_state };
+    return { mode: 'manual', online: false, lastSeen: null, readingAt: null, volts: null, amps: null, kw: null, meterBalanceKwh: null, alarms: [], relayState: meter.relay_state, power: activePower(meter) };
   }
   const hit = liveCache.get(meter.meter_id);
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit && hit.expires > Date.now()) return { ...hit.value, relayState: meter.relay_state, power: activePower(meter) };
 
   const client = geni();
   const [status, rows] = await Promise.all([
@@ -346,6 +347,7 @@ export async function liveReading(meter) {
     // Status flags the meter reports with each reading, e.g. "Terminal cover open".
     alarms: latest ? statusFlags(latest.texts) : [],
     relayState: meter.relay_state,
+    power: activePower(meter),
   };
   liveCache.set(meter.meter_id, { value, expires: Date.now() + config.liveCacheSeconds * 1000 });
   return value;
