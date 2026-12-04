@@ -466,6 +466,11 @@ landlordRoutes.patch('/meters/:meterId', async (req, res) => {
     billedUntilAfterChange(meter, body),
     meter.id,
   );
+  // A new tenant email (a new tenant, or a corrected address) gets the same welcome
+  // email as when the meter was added: their login codes go there from now on.
+  if (body.tenantEmail && body.tenantEmail !== meter.tenant_email) {
+    await sendEmail(inviteEmail({ to: body.tenantEmail, ownerName: req.landlord.full_name, meterId: meter.meter_id }));
+  }
   if (body.servicePayer && body.servicePayer !== meter.service_payer) {
     await notify({
       recipientType: 'tenant', recipientId: meter.meter_id, kind: 'service',

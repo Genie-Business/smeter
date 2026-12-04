@@ -563,3 +563,17 @@ test('owner can check a meter number with the metering platform before adding it
   assert.deepEqual([taken.body.found, taken.body.available, taken.body.alreadyYours], [true, false, false]);
   assert.match(taken.body.message, /another property owner/);
 });
+
+test('a new tenant email gets the welcome email too', async () => {
+  const { sentEmails } = await import('../src/providers/email.js');
+  const invites = (to) => sentEmails.filter((m) => m.to === to && m.subject === 'Onileayo Gabriel added your meter to smeter');
+
+  const changed = await api.call('PATCH', `/v1/landlord/meters/${METER}`, { token: landlordToken, body: { tenantEmail: 'New.Tenant@Example.com' } });
+  assert.equal(changed.status, 200, changed.text);
+  assert.equal(invites('new.tenant@example.com').length, 1);
+  assert.match(invites('new.tenant@example.com')[0].text, /meter 47001234567/);
+
+  // Saving the same address again, or other changes, send nothing new.
+  await api.call('PATCH', `/v1/landlord/meters/${METER}`, { token: landlordToken, body: { tenantEmail: 'new.tenant@example.com', apartment: '2B' } });
+  assert.equal(invites('new.tenant@example.com').length, 1);
+});
