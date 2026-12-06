@@ -281,6 +281,29 @@ CREATE TABLE IF NOT EXISTS tamper_tokens (
   created_at  TEXT NOT NULL DEFAULT ${NOW}
 );
 CREATE INDEX IF NOT EXISTS tamper_tokens_meter ON tamper_tokens(meter_id);
+-- The same table holds every service token staff issue: clear tamper, clear credit
+-- (PO 1 / PO 2) and power limit; optionally sent to the meter over GPRS.
+ALTER TABLE tamper_tokens ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'clear_tamper'
+  CHECK (kind IN ('clear_tamper','clear_credit','clear_credit_s2','power_limit'));
+ALTER TABLE tamper_tokens ADD COLUMN IF NOT EXISTS max_power_w INTEGER;
+ALTER TABLE tamper_tokens ADD COLUMN IF NOT EXISTS task_id TEXT;
+ALTER TABLE tamper_tokens ADD COLUMN IF NOT EXISTS delivery TEXT NOT NULL DEFAULT 'manual'
+  CHECK (delivery IN ('manual','ota_queued','ota_delivered','ota_failed'));
+
+-- Meter setting tasks staff send from the admin (a setting written over GPRS).
+CREATE TABLE IF NOT EXISTS setting_tasks (
+  ${ID},
+  meter_id     TEXT NOT NULL,
+  protocol_id  INTEGER NOT NULL,
+  data         TEXT NOT NULL DEFAULT '',
+  reason       TEXT NOT NULL,
+  task_id      TEXT,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','success','failed')),
+  staff_id     INTEGER REFERENCES staff(id),
+  created_at   TEXT NOT NULL DEFAULT ${NOW},
+  updated_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS setting_tasks_meter ON setting_tasks(meter_id);
 `;
 
 const INT8 = 20;

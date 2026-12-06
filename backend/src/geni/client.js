@@ -171,7 +171,7 @@ export class GeniClient {
     if (!r?.token) throw new GeniError('Token generation returned no token');
     let receiptId = String(r.receiptId ?? '');
     // The head-end sometimes answers a real vend with receiptId 0; the record has the real one.
-    if (!receiptId || receiptId === '0') receiptId = (await this.findReceiptId({ meterId, token: r.token })) ?? receiptId;
+    if (!receiptId || receiptId === '0') receiptId = (await this.findReceiptId({ meterId, token: r.token, source })) ?? receiptId;
     return {
       receiptId,
       token: String(r.token),
@@ -179,6 +179,65 @@ export class GeniClient {
       totalPaid: Number(r.totalPaid ?? amountNaira),
       tax: Number(r.tax ?? 0),
     };
+  }
+
+  /**
+   * A clear-credit token: keyed into the meter, it wipes the credit left on it
+   * (source 'a' = PO 1, 'b' = PO 2's S2 register).
+   */
+  async clearCreditToken(meterId, source = 'a') {
+    const path = source === 'b' ? '/API/Token/ClearCreditS2Token/Generate' : '/API/Token/ClearCreditToken/Generate';
+    const r = await this.raw(path, this.base({ meterId }));
+    if (!r?.token) throw new GeniError('Clear-credit token generation returned no token', { path });
+    return { token: String(r.token).replace(/\D/g, ''), receiptId: r.receiptId == null ? null : String(r.receiptId) };
+  }
+
+  /** A power-limit token: keyed into the meter, it caps the load it allows (watts). */
+  async powerLimitToken(meterId, maximumPower) {
+    const path = '/API/Token/SetMaximumPowerLimitToken/Generate';
+    const r = await this.raw(path, this.base({ meterId, maximumPower: Number(maximumPower) }));
+    if (!r?.token) throw new GeniError('Power-limit token generation returned no token', { path });
+    return { token: String(r.token).replace(/\D/g, ''), receiptId: r.receiptId == null ? null : String(r.receiptId) };
+  }
+
+  /**
+   * The head-end's own records of tokens issued for a meter, newest first.
+   * kind: credit | credit_s2 | clear_credit | clear_tamper | power_limit.
+   */
+  async tokenRecords(kind, meterId, { pageSize = 20 } = {}) {
+    const path = {
+      credit: '/API/Token/CreditTokenRecord/Read',
+      credit_s2: '/API/Token/CreditTokenRecordS2/Read',
+      clear_credit: '/API/Token/ClearCreditTokenRecord/Read',
+      clear_tamper: '/API/Token/ClearTamperTokenRecord/Read',
+      power_limit: '/API/Token/SetMaximumPowerLimitTokenRecord/Read',
+    }[kind];
+    if (!path) throw new GeniError(`Unknown token record kind ${kind}`);
+    const result = await this.raw(path, this.base({ meterId, pageNumber: 1, pageSize }));
+    return (result?.data ?? [])
+      .filter((r) => String(r.meterId) === String(meterId))
+      .map((r) => ({
+        receiptId: r.receiptId == null ? null : String(r.receiptId),
+        token: r.token == null ? null : String(r.token).replace(/\D/g, ''),
+        units: r.totalUnit == null ? null : Number(r.totalUnit),
+        paid: r.totalPaid == null ? null : Number(r.totalPaid),
+        maximumPower: r.maximumPower == null ? null : Number(r.maximumPower),
+        tariffId: r.tariffId ?? null,
+        at: r.createDate ?? null,
+        by: r.createId ?? null,
+      }))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
+
+  /**
+   * A meter setting task: writes one setting (by its protocol id) on the meter
+   * over GPRS. The protocol ids come from the head-end's DLMS list for the meter.
+   */
+  async settingTask({ customerId, meterId, protocolId, data }) {
+    const result = await this.raw('/API/RemoteMeterTask/CreateSettingTask', [
+      this.base({ customerId, meterId, protocolId: Number(protocolId), data: String(data ?? '') }),
+    ]);
+    return { taskId: extractTaskId(result) };
   }
 
   /** A clear-tamper token: keyed into the meter, it clears its tamper alarm. */
@@ -189,10 +248,12 @@ export class GeniClient {
   }
 
   /** Receipt id of the credit-token record for this meter + token, or null (never throws). */
-  async findReceiptId({ meterId, token }) {
+  async findReceiptId({ meterId, token, source = 'a' }) {
     const digits = (t) => String(t).replace(/\D/g, '');
     try {
-      const result = await this.raw('/API/Token/CreditTokenRecord/Read', this.base({ meterId, pageNumber: 1, pageSize: 20 }));
+      // PO 2 (S2) tokens have their own record list.
+      const path = source === 'b' ? '/API/Token/CreditTokenRecordS2/Read' : '/API/Token/CreditTokenRecord/Read';
+      const result = await this.raw(path, this.base({ meterId, pageNumber: 1, pageSize: 20 }));
       const hit = (result?.data ?? [])
         .filter((row) => String(row.meterId) === String(meterId) && digits(row.token) === digits(token))
         .sort((a, b) => Number(b.receiptId) - Number(a.receiptId))[0];
@@ -227,10 +288,10 @@ export class GeniClient {
 
   /**
    * Outcome of a remote task: 'pending' (standing by), 'success' or 'failed', or
-   * null when the task isn't found. kind: 'control' | 'token' | 'reading'.
+   * null when the task isn't found. kind: 'control' | 'token' | 'reading' | 'setting'.
    */
   async taskStatus(kind, taskId) {
-    const path = { control: 'GetControlTask', token: 'GetTokenTask', reading: 'GetReadingTask' }[kind];
+    const path = { control: 'GetControlTask', token: 'GetTokenTask', reading: 'GetReadingTask', setting: 'GetSettingTask' }[kind];
     const result = await this.raw(`/API/RemoteMeterTask/${path}`, this.base({ lang: 'en', id: Number(taskId), pageNumber: 1, pageSize: 5 }));
     const row = (result?.data ?? []).find((t) => String(t.id) === String(taskId));
     if (!row) return null;

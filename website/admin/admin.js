@@ -110,7 +110,7 @@ const routes = [
   [/^#\/meters$/, metersList],
   [/^#\/meters\/([\w-]+)$/, meterDetail],
   [/^#\/purchases$/, purchasesList],
-  [/^#\/tamper-tokens(?:\?meter=(\d+))?$/, tamperTokens],
+  [/^#\/(?:service|tamper)-tokens(?:\?meter=(\d+)(?:&kind=(\w+))?)?$/, serviceTokens],
   [/^#\/leads$/, leadsList],
   [/^#\/signups$/, signupsList],
   [/^#\/content\/(site|app)$/, contentEditor],
@@ -182,7 +182,7 @@ function shell(hash) {
           ${link('#/owners', 'owners', 'Property owners')}
           ${link('#/meters', 'meters', 'Meters')}
           ${link('#/purchases', 'purchases', 'Purchases')}
-          ${link('#/tamper-tokens', 'shield', 'Tamper tokens')}
+          ${link('#/service-tokens', 'shield', 'Service tokens')}
           <div class="group">Growth</div>
           ${link('#/leads', 'leads', 'Owner leads', attention?.newLeads)}
           ${link('#/signups', 'signups', 'App sign-ups')}
@@ -391,7 +391,7 @@ async function metersList(main, _x, state = { page: 1, search: '', mode: '', sta
 async function meterDetail(main, meterId) {
   const [r, t] = await Promise.all([
     api(`/meters/${encodeURIComponent(meterId)}`),
-    api(`/tamper-tokens?meterId=${encodeURIComponent(meterId)}`),
+    api(`/service-tokens?meterId=${encodeURIComponent(meterId)}`),
   ]);
   const m = r.meter;
   const live = r.live;
@@ -415,9 +415,20 @@ async function meterDetail(main, meterId) {
         <dt>Meter reports</dt><dd>${live.alarms?.length ? live.alarms.join(' · ') : '-'}</dd></dl>` : html`<p class="muted">Couldn’t reach the meter head-end.</p>`}</div>
     </div>
     <div class="card" style="margin-top:14px"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><h2 style="margin:0">Tamper alarm</h2><p class="muted" style="margin:4px 0 0">${tamper.length ? html`Last tamper token: <span class="mono">${fmtToken(tamper[0].token)}</span>, ${dateTime(tamper[0].createdAt)} by ${tamper[0].by || 'unknown'}` : 'No tamper tokens generated for this meter yet.'}</p></div>
-      ${me.role === 'owner' ? html`<a class="btn" href="#/tamper-tokens?meter=${m.meterId}">${icon('shield')} Generate tamper token</a>` : ''}
-    </div></div>
+      <div style="flex:1;min-width:220px"><h2 style="margin:0">Service tokens</h2><p class="muted" style="margin:4px 0 0">${tamper.length ? html`Last: ${tamper[0].kindLabel}${tamper[0].maximumPower ? ` (${num(tamper[0].maximumPower)} W)` : ''}, <span class="mono">${fmtToken(tamper[0].token)}</span>, ${dateTime(tamper[0].createdAt)} by ${tamper[0].by || 'unknown'}` : 'No service tokens issued for this meter yet.'}</p></div>
+      ${me.role === 'owner' ? html`<a class="btn" href="#/service-tokens?meter=${m.meterId}">${icon('shield')} Issue a token</a>` : ''}
+      <button class="btn" type="button" id="he-load">Head-end token records</button>
+    </div><div id="he-out"></div></div>
+    <div class="card" style="margin-top:14px"><h2 style="margin:0 0 6px">Meter settings</h2>
+      <p class="muted" style="margin:0 0 10px">Write one setting on the meter over GPRS, by the head-end’s protocol id for that setting (from the Geni console’s setting list). For advanced use.</p>
+      <div id="st-err"></div>
+      ${me.role === 'owner' && m.status !== 'removed' ? html`<form id="st" novalidate class="grid g3" style="align-items:end">
+        <div class="field" style="margin:0"><label for="st-pid">Protocol id</label><input class="input mono" id="st-pid" inputmode="numeric" required></div>
+        <div class="field" style="margin:0"><label for="st-data">Value</label><input class="input mono" id="st-data" maxlength="500"></div>
+        <div class="field" style="margin:0"><label for="st-reason">Reason</label><input class="input" id="st-reason" maxlength="200" required></div>
+        <button class="btn primary" type="submit">Send setting</button></form>` : ''}
+      <div id="st-list" style="margin-top:10px"><p class="muted">Loading settings sent to this meter…</p></div>
+    </div>
     <div class="card" style="margin-top:14px"><h2 style="margin:0 0 6px">Power sources</h2>
       <div id="src-err"></div>
       ${me.role === 'owner' && m.status !== 'removed' ? html`<form id="src" novalidate>
@@ -449,6 +460,60 @@ async function meterDetail(main, meterId) {
     } catch (err) {
       toast(err.message, true);
     }
+  };
+  // Head-end token records (loaded on demand: several head-end calls).
+  const heLoad = main.querySelector('#he-load');
+  if (heLoad) heLoad.onclick = async () => {
+    heLoad.disabled = true;
+    render(main.querySelector('#he-out'), html`<p class="muted" style="margin:10px 0 0">Loading from the head-end…</p>`);
+    try {
+      const { records } = await api(`/meters/${encodeURIComponent(m.meterId)}/head-end-tokens`);
+      const KINDS = [['credit', 'Credit (PO 1)'], ['credit_s2', 'Credit (PO 2)'], ['clear_credit', 'Clear credit'], ['clear_tamper', 'Clear tamper'], ['power_limit', 'Power limit']];
+      const rows = KINDS.flatMap(([k, label]) => (Array.isArray(records[k]) ? records[k] : []).map((x) => ({ ...x, label })))
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const failed = KINDS.filter(([k]) => records[k] && !Array.isArray(records[k])).map(([, label]) => label);
+      render(main.querySelector('#he-out'), html`<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Type</th><th>Receipt</th><th>Token</th><th class="r">Units / limit</th><th>Issued</th></tr></thead>
+        <tbody>${rows.length ? rows.map((x) => html`<tr><td>${x.label}</td><td class="mono">${x.receiptId ?? '-'}</td><td class="mono">${x.token ? fmtToken(x.token) : '-'}</td><td class="r num">${x.maximumPower != null ? `${num(x.maximumPower)} W` : x.units != null ? `${x.units} kWh` : '-'}</td><td>${x.at ?? '-'}${x.by ? ` · ${x.by}` : ''}</td></tr>`)
+          : html`<tr><td colspan="5" class="muted">The head-end has no tokens on record for this meter.</td></tr>`}</tbody></table></div>
+        ${failed.length ? html`<p class="muted" style="margin:6px 0 0">Couldn’t read: ${failed.join(', ')}.</p>` : ''}
+        <p class="muted" style="margin:6px 0 0">Head-end times are West Africa Time.</p>`);
+    } catch (err) {
+      render(main.querySelector('#he-out'), html`<div class="err-box" style="margin-top:10px">${err.message}</div>`);
+    }
+    heLoad.disabled = false;
+  };
+  // Meter setting tasks.
+  const stStatus = (st) => ({ pending: html`<span class="pill warn">Waiting for meter</span>`, success: html`<span class="pill ok">Applied</span>`, failed: html`<span class="pill bad">Failed</span>` })[st] ?? st;
+  const loadSettings = async () => {
+    try {
+      const { data } = await api(`/meters/${encodeURIComponent(m.meterId)}/setting-tasks`);
+      render(main.querySelector('#st-list'), data.length ? html`<div class="table-wrap"><table><thead><tr><th>Protocol id</th><th>Value</th><th>Reason</th><th>Status</th><th>By</th><th>When</th></tr></thead>
+        <tbody>${data.map((t) => html`<tr><td class="mono">${t.protocolId}</td><td class="mono">${t.data || '-'}</td><td>${t.reason}</td><td>${stStatus(t.status)}</td><td>${t.by || '-'}</td><td>${dateTime(t.createdAt)}</td></tr>`)}</tbody></table></div>`
+        : html`<p class="muted">No settings sent to this meter from smeter yet.</p>`);
+    } catch (err) {
+      render(main.querySelector('#st-list'), html`<div class="err-box">${err.message}</div>`);
+    }
+  };
+  loadSettings();
+  const st = main.querySelector('#st');
+  if (st) st.onsubmit = async (e) => {
+    e.preventDefault();
+    const protocolId = st.querySelector('#st-pid').value.trim();
+    const data = st.querySelector('#st-data').value.trim();
+    const reason = st.querySelector('#st-reason').value.trim();
+    render(main.querySelector('#st-err'), html``);
+    if (!confirm(`Send setting ${protocolId}${data ? ` = ${data}` : ''} to meter ${m.meterId}? It changes the meter's configuration.`)) return;
+    const btn = st.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      await api(`/meters/${encodeURIComponent(m.meterId)}/setting-tasks`, { method: 'POST', body: { protocolId, data, reason } });
+      toast('Setting sent to the meter');
+      st.reset();
+      await loadSettings();
+    } catch (err) {
+      render(main.querySelector('#st-err'), html`<div class="err-box">${err.message}</div>`);
+    }
+    btn.disabled = false;
   };
   const poStart = main.querySelector('#po-start');
   if (poStart) poStart.onclick = () => poRun('start');
@@ -483,44 +548,69 @@ async function meterDetail(main, meterId) {
 // Clear-tamper tokens
 const fmtToken = (t) => String(t ?? '').replace(/(\d{4})(?=\d)/g, '$1 ');
 
-async function tamperTokens(main, prefill = '') {
-  const r = await api('/tamper-tokens');
+const SERVICE_KIND_OPTIONS = [
+  ['clear_tamper', 'Clear tamper', 'Switches off the meter’s tamper alarm (for example after its cover was opened).'],
+  ['clear_credit', 'Clear credit (PO 1)', 'Wipes all credit left on the meter’s main register. The tenant loses those units.'],
+  ['clear_credit_s2', 'Clear credit (PO 2)', 'Wipes all credit left on the PO 2 register of a two-option meter.'],
+  ['power_limit', 'Power limit', 'Caps the load the meter allows. Above it the meter cuts supply.'],
+];
+const deliveryLabel = (d) => ({ manual: 'Key in on meter', ota_queued: html`<span class="pill warn">Sending</span>`, ota_delivered: html`<span class="pill ok">Loaded</span>`, ota_failed: html`<span class="pill bad">Not loaded</span>` })[d] ?? d;
+
+async function serviceTokens(main, prefill = '', prefillKind = '') {
+  const startKind = prefillKind || (location.hash.startsWith('#/tamper-tokens') ? 'clear_tamper' : 'clear_tamper');
+  const r = await api('/service-tokens');
   const canMake = me.role === 'owner';
   render(main, html`
-    <div class="page-head"><div><h1>Tamper tokens</h1><p>A clear-tamper token switches off a meter's tamper alarm (for example after its cover was opened) once it is keyed in on the meter.</p></div></div>
+    <div class="page-head"><div><h1>Service tokens</h1><p>Tokens the smeter team issues to fix a meter: clear a tamper alarm, clear the credit on PO 1 or PO 2, or set a power limit. Each one is keyed in on the meter, or sent to it over GPRS.</p></div></div>
     <div class="grid g2" style="align-items:start">
-      ${canMake ? html`<form class="card" id="tt" novalidate><h2>Generate a token</h2>
+      ${canMake ? html`<form class="card" id="tt" novalidate><h2>Issue a token</h2>
         <div id="tt-err"></div>
+        <div class="field"><label for="tt-kind">Token</label><select class="input" id="tt-kind">${SERVICE_KIND_OPTIONS.map(([k, label]) => html`<option value="${k}" ${k === startKind ? raw('selected') : ''}>${label}</option>`)}</select><div class="hint" id="tt-kind-hint" style="margin:4px 0 0"></div></div>
         <div class="field"><label for="tt-meter">Meter number</label><input class="input mono" id="tt-meter" inputmode="numeric" autocomplete="off" required value="${prefill || ''}"><div class="hint" style="margin:4px 0 0">Any meter on the metering platform, whether or not it's been added to smeter.</div></div>
+        <div class="field" id="tt-power-field" hidden><label for="tt-power">Power limit (watts)</label><input class="input" id="tt-power" type="number" min="100" max="200000" step="100" placeholder="e.g. 5000 for 5 kW"><div class="hint" style="margin:4px 0 0">The meter reports its own limit in watts (23000 = 23 kW).</div></div>
         <div class="field"><label for="tt-reason">Reason</label><input class="input" id="tt-reason" maxlength="200" required placeholder="e.g. Cover opened during installation"></div>
-        <button class="btn primary" type="submit">${icon('shield')} Generate tamper token</button>
+        <label class="check"><input type="checkbox" id="tt-send"> Also send it to the meter over GPRS</label>
+        <button class="btn primary" type="submit" style="margin-top:10px">${icon('shield')} Issue token</button>
         <div id="tt-out"></div></form>`
-        : html`<div class="card"><p class="muted">Only account owners can generate tamper tokens.</p></div>`}
-      <div class="table-wrap"><table><thead><tr><th>Meter</th><th>Token</th><th>Reason</th><th>By</th><th>When</th></tr></thead>
-        <tbody>${r.data.length ? r.data.map((t) => html`<tr><td class="mono"><a href="#/meters/${t.meterId}">${t.meterId}</a></td><td class="mono">${fmtToken(t.token)}</td><td>${t.reason}</td><td>${t.by || '-'}</td><td>${dateTime(t.createdAt)}</td></tr>`)
-          : html`<tr><td colspan="5" class="muted">No tamper tokens yet.</td></tr>`}</tbody></table></div>
+        : html`<div class="card"><p class="muted">Only account owners can issue service tokens.</p></div>`}
+      <div class="table-wrap"><table><thead><tr><th>Meter</th><th>Token</th><th>Type</th><th>Reason</th><th>Delivery</th><th>By</th><th>When</th></tr></thead>
+        <tbody>${r.data.length ? r.data.map((t) => html`<tr><td class="mono"><a href="#/meters/${t.meterId}">${t.meterId}</a></td><td class="mono">${fmtToken(t.token)}</td><td>${t.kindLabel}${t.maximumPower ? ` · ${num(t.maximumPower)} W` : ''}</td><td>${t.reason}</td><td>${deliveryLabel(t.delivery)}</td><td>${t.by || '-'}</td><td>${dateTime(t.createdAt)}</td></tr>`)
+          : html`<tr><td colspan="7" class="muted">No service tokens yet.</td></tr>`}</tbody></table></div>
     </div>`);
   const form = main.querySelector('#tt');
   if (!form) return;
+  const kindSel = form.querySelector('#tt-kind');
+  const syncKind = () => {
+    const opt = SERVICE_KIND_OPTIONS.find(([k]) => k === kindSel.value);
+    render(form.querySelector('#tt-kind-hint'), html`${opt[2]}`);
+    form.querySelector('#tt-power-field').hidden = kindSel.value !== 'power_limit';
+  };
+  kindSel.onchange = syncKind;
+  syncKind();
   form.onsubmit = async (e) => {
     e.preventDefault();
+    const kind = kindSel.value;
+    const label = SERVICE_KIND_OPTIONS.find(([k]) => k === kind)[1];
     const meterId = form.querySelector('#tt-meter').value.trim();
     const reason = form.querySelector('#tt-reason').value.trim();
+    const maximumPower = kind === 'power_limit' ? Number(form.querySelector('#tt-power').value) : undefined;
+    const sendToMeter = form.querySelector('#tt-send').checked;
     render(main.querySelector('#tt-err'), html``);
-    if (!confirm(`Generate a clear-tamper token for meter ${meterId}?`)) return;
+    const warn = kind.startsWith('clear_credit') ? '\n\nThis wipes the credit on the meter once applied. The tenant loses those units.' : '';
+    if (!confirm(`Issue a ${label} token for meter ${meterId}${sendToMeter ? ' and send it to the meter' : ''}?${warn}`)) return;
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const { tamperToken: t } = await api('/tamper-tokens', { method: 'POST', body: { meterId, reason } });
-      await tamperTokens(main);
+      const { serviceToken: t } = await api('/service-tokens', { method: 'POST', body: { kind, meterId, reason, maximumPower, sendToMeter } });
+      await serviceTokens(main, '', kind);
       render(main.querySelector('#tt-out') ?? main, html`<div class="card" style="margin-top:14px;background:var(--brand-soft, #eef4ff)">
-        <div class="muted">Clear-tamper token for meter <b class="mono">${t.meterId}</b></div>
+        <div class="muted">${t.kindLabel} token for meter <b class="mono">${t.meterId}</b>${t.maximumPower ? ` (${num(t.maximumPower)} W)` : ''}</div>
         <div class="mono" style="font-size:24px;letter-spacing:1px;margin:8px 0">${fmtToken(t.token)}</div>
         <button class="btn" type="button" id="tt-copy">Copy token</button>
-        <p class="muted" style="margin:8px 0 0">Key it in on the meter (or its remote) to clear the tamper alarm.</p></div>`);
+        <p class="muted" style="margin:8px 0 0">${t.delivery === 'ota_queued' ? 'It is being sent to the meter; the Delivery column shows when the meter loads it. It can also be keyed in.' : 'Key it in on the meter (or its remote) to apply it.'}</p></div>`);
       const copy = main.querySelector('#tt-copy');
       if (copy) copy.onclick = async () => { await navigator.clipboard.writeText(t.token); toast('Token copied'); };
-      toast('Tamper token generated');
+      toast(`${t.kindLabel} token issued`);
     } catch (err) {
       btn.disabled = false;
       render(main.querySelector('#tt-err'), html`<div class="err-box">${err.message}</div>`);

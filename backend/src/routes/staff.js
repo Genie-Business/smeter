@@ -19,6 +19,9 @@ import { geni, geniMode, refreshGeni } from '../geni/index.js';
 import { applyDualSource, dualSourceFields } from '../services/dual-source.js';
 import { notify } from '../services/notifications.js';
 import { setPoDemo } from '../services/po-demo.js';
+import {
+  SERVICE_KINDS, headEndTokenRecords, issueServiceToken, listServiceTokens, listSettingTasks, sendSettingTask,
+} from '../services/service-tokens.js';
 import { liveReading } from '../services/usage.js';
 import { landlordPurchaseDto } from '../services/vending.js';
 import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/errors.js';
@@ -286,60 +289,65 @@ staffRoutes.get('/purchases', async (req, res) => {
   res.json({ data: rows.map(landlordPurchaseDto), page, pageSize, total: n });
 });
 
-// ---- Clear-tamper tokens --------------------------------------------------------
+// ---- Service tokens and meter settings ------------------------------------------
+// Clear tamper, clear credit (PO 1 / PO 2) and power-limit tokens, plus setting tasks.
+// Anyone on the team can see them; only account owners can issue them.
 
-const tamperDto = (t) => ({
-  id: t.id,
-  meterId: t.meter_id,
-  token: t.token,
-  receiptId: t.receipt_id,
-  reason: t.reason,
-  by: t.staff_name ?? null,
-  createdAt: t.created_at,
+const meterIdField = z.string().trim().regex(/^\d{6,20}$/, 'Enter the meter serial number');
+const queryText = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+staffRoutes.get('/service-tokens', async (req, res) => {
+  const kind = SERVICE_KINDS.includes(req.query.kind) ? req.query.kind : null;
+  res.json({ data: await listServiceTokens({ meterId: queryText(req.query.meterId), kind }) });
 });
 
-// History, newest first; ?meterId= narrows it to one meter.
+staffRoutes.post('/service-tokens', requireStaff({ role: 'owner' }), async (req, res) => {
+  const body = parse(z.object({
+    kind: z.enum(SERVICE_KINDS),
+    meterId: meterIdField,
+    reason: z.string().trim().min(3, 'Say why this token is being issued').max(200),
+    // Watts. Meters report their own limit in W (e.g. 23000 = 23 kW).
+    maximumPower: z.coerce.number().int('Use whole watts').min(100, 'At least 100 W').max(200000, 'At most 200,000 W').optional(),
+    sendToMeter: z.boolean().optional().default(false),
+  }), req.body);
+  if (body.kind === 'power_limit' && body.maximumPower === undefined) {
+    throw badRequest('Enter the power limit in watts', { maximumPower: 'Required for a power limit' });
+  }
+  res.status(201).json({ serviceToken: await issueServiceToken({ ...body, staff: req.staff }) });
+});
+
+// Older admin builds: the tamper-only routes, now a kind of service token.
 staffRoutes.get('/tamper-tokens', async (req, res) => {
-  const meterId = typeof req.query.meterId === 'string' && req.query.meterId.trim() ? req.query.meterId.trim() : null;
-  const rows = await db().all(
-    `SELECT t.*, s.name AS staff_name FROM tamper_tokens t LEFT JOIN staff s ON s.id = t.staff_id
-     ${meterId ? 'WHERE t.meter_id = ?' : ''} ORDER BY t.id DESC LIMIT 100`,
-    ...(meterId ? [meterId] : []),
-  );
-  res.json({ data: rows.map(tamperDto) });
+  res.json({ data: await listServiceTokens({ meterId: queryText(req.query.meterId), kind: 'clear_tamper' }) });
 });
-
-// Generate one on the head-end (account owners only). Works for any meter on
-// the head-end, whether or not it has been added to smeter.
 staffRoutes.post('/tamper-tokens', requireStaff({ role: 'owner' }), async (req, res) => {
   const body = parse(z.object({
-    meterId: z.string().trim().regex(/^\d{6,20}$/, 'Enter the meter serial number'),
+    meterId: meterIdField,
     reason: z.string().trim().min(3, 'Say why the tamper alarm is being cleared').max(200),
   }), req.body);
-  await refreshGeni();
-  if (config.isProduction && geniMode() !== 'live') {
-    throw upstream('The meter head-end isn’t connected, so tamper tokens can’t be generated right now.');
-  }
-  let minted;
-  try {
-    if (!(await geni().getMeter(body.meterId))) throw notFound('That meter isn’t on the metering platform. Check the number.');
-    minted = await geni().clearTamperToken(body.meterId);
-  } catch (err) {
-    throw asUpstream(err);
-  }
-  const row = await db().get(
-    `INSERT INTO tamper_tokens (meter_id, token, receipt_id, reason, staff_id) VALUES (?, ?, ?, ?, ?) RETURNING *`,
-    body.meterId, minted.token, minted.receiptId, body.reason, req.staff.id,
-  );
-  const meter = await db().get("SELECT landlord_id FROM meters WHERE meter_id = ? AND status != 'removed'", body.meterId);
-  if (meter) {
-    await notify({
-      recipientType: 'landlord', recipientId: meter.landlord_id, kind: 'tamper',
-      title: 'Tamper token issued',
-      body: `The smeter team issued a token to clear the tamper alarm on meter ${body.meterId}. Enter it on the meter to clear the alarm.`,
-    });
-  }
-  res.status(201).json({ tamperToken: tamperDto({ ...row, staff_name: req.staff.name }) });
+  res.status(201).json({ tamperToken: await issueServiceToken({ ...body, kind: 'clear_tamper', staff: req.staff }) });
+});
+
+// Every token the head-end has on record for a meter (credit PO 1 / PO 2, clear
+// credit, clear tamper, power limit), for reconciling with smeter's own records.
+staffRoutes.get('/meters/:meterId/head-end-tokens', async (req, res) => {
+  const { meterId } = parse(z.object({ meterId: meterIdField }), req.params);
+  res.json({ records: await headEndTokenRecords(meterId) });
+});
+
+// Meter settings written over GPRS, by the head-end's protocol id for the setting.
+staffRoutes.get('/meters/:meterId/setting-tasks', async (req, res) => {
+  const { meterId } = parse(z.object({ meterId: meterIdField }), req.params);
+  res.json({ data: await listSettingTasks(meterId) });
+});
+staffRoutes.post('/meters/:meterId/setting-tasks', requireStaff({ role: 'owner' }), async (req, res) => {
+  const { meterId } = parse(z.object({ meterId: meterIdField }), req.params);
+  const body = parse(z.object({
+    protocolId: z.coerce.number().int('Use the setting’s protocol id').min(0).max(999999),
+    data: z.string().trim().max(500).optional().default(''),
+    reason: z.string().trim().min(3, 'Say why this setting is being changed').max(200),
+  }), req.body);
+  res.status(201).json({ settingTask: await sendSettingTask({ meterId, ...body, staff: req.staff }) });
 });
 
 // ---- Leads & sign-ups ---------------------------------------------------------------

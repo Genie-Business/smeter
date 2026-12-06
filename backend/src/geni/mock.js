@@ -29,6 +29,7 @@ export class MockGeniClient {
     this.customers = new Map();
     this.receipt = 100000;
     this.tasks = [];
+    this.issued = []; // service tokens (clear credit, power limit)
     this.vends = [];
     this.dualSource = new Set(); // meter ids whose load profile also carries a source B register
   }
@@ -76,6 +77,31 @@ export class MockGeniClient {
     this.receipt += 1;
     this.tasks.push({ kind: 'clear_tamper', meterId });
     return { token: Array.from({ length: 20 }, () => randomInt(0, 10)).join(''), receiptId: String(this.receipt) };
+  }
+
+  async clearCreditToken(meterId, source = 'a') {
+    this.receipt += 1;
+    const token = Array.from({ length: 20 }, () => randomInt(0, 10)).join('');
+    this.issued.push({ kind: source === 'b' ? 'clear_credit_s2' : 'clear_credit', meterId, token, receiptId: String(this.receipt) });
+    return { token, receiptId: String(this.receipt) };
+  }
+
+  async powerLimitToken(meterId, maximumPower) {
+    this.receipt += 1;
+    const token = Array.from({ length: 20 }, () => randomInt(0, 10)).join('');
+    this.issued.push({ kind: 'power_limit', meterId, token, maximumPower, receiptId: String(this.receipt) });
+    return { token, receiptId: String(this.receipt) };
+  }
+
+  async tokenRecords(kind, meterId) {
+    const want = kind === 'clear_credit' ? ['clear_credit', 'clear_credit_s2'] : [kind];
+    return this.issued.filter((t) => want.includes(t.kind) && t.meterId === String(meterId)).reverse()
+      .map((t) => ({ receiptId: t.receiptId, token: t.token, units: null, paid: null, maximumPower: t.maximumPower ?? null, tariffId: null, at: new Date().toISOString(), by: 'Admin' }));
+  }
+
+  async settingTask({ meterId, protocolId, data }) {
+    this.tasks.push({ kind: 'setting', meterId, protocolId, data });
+    return { taskId: String(this.tasks.length) };
   }
 
   async pushToken({ meterId, token }) {
