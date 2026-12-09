@@ -83,6 +83,16 @@ export function inviteEmail({ to, ownerName, meterId }) {
   return { to, subject, text, html };
 }
 
+/** A property owner invited someone to be their facility manager. */
+export function fmInviteEmail({ to, ownerName, fmName, code, days }) {
+  const subject = `${ownerName} added you as facility manager on smeter`;
+  const text = `Hi ${fmName}, ${ownerName} added you as their facility manager on smeter. Get the smeter app, choose "Facility manager", then "Set up account", and enter this email with the code ${code} to choose your password. The code is valid for ${days} days.`;
+  const html = layout('You’re a facility manager on smeter', `<p style="margin:0 0 12px">Hi ${esc(fmName)}, ${esc(ownerName)} added you as their facility manager on smeter. You’ll look after their meters’ tamper codes and the common meters (pool, security lights, lifts).</p>
+<p style="margin:0 0 6px">Get the smeter app, choose <b>Facility manager</b>, then <b>Set up account</b>, and enter this email with the code:</p>${codeBlock(code)}
+<p style="margin:0;color:#62615d">The code is valid for ${days} days. If you weren’t expecting this, you can ignore this email.</p>`);
+  return { to, subject, text, html };
+}
+
 /** Owner's notice of a confirmed payment and their share of it. */
 export function ownerPaymentEmail({ to, ownerName, title, paid, payout, reference, lines, total }) {
   const subject = title;

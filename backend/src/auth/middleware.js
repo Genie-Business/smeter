@@ -24,6 +24,25 @@ export function requireLandlord() {
   };
 }
 
+/** A facility manager whose invite was accepted and who wasn't removed. */
+export function requireFm() {
+  return async (req, _res, next) => {
+    try {
+      const claims = await authenticate(req);
+      if (claims.role !== 'fm') throw forbidden();
+      const fm = await db().get('SELECT * FROM facility_managers WHERE id = ?', Number(claims.sub));
+      if (!fm || fm.status !== 'active') throw unauthorized('You are no longer a facility manager on this account');
+      const landlord = await db().get('SELECT * FROM landlords WHERE id = ?', fm.landlord_id);
+      if (!landlord || landlord.deleted_at) throw unauthorized('The property owner’s account is no longer active');
+      req.fm = fm;
+      req.landlord = landlord;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
 /** smeter team member (admin dashboard). `role: 'owner'` limits to account owners. */
 export function requireStaff({ role } = {}) {
   return async (req, _res, next) => {

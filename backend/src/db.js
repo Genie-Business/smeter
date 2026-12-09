@@ -304,6 +304,77 @@ CREATE TABLE IF NOT EXISTS setting_tasks (
   updated_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS setting_tasks_meter ON setting_tasks(meter_id);
+
+-- Facility managers: invited by a property owner; look after the owner's meters
+-- (tamper codes) and the common meters (pool, security lights, lifts...).
+CREATE TABLE IF NOT EXISTS facility_managers (
+  ${ID},
+  landlord_id      INTEGER NOT NULL REFERENCES landlords(id),
+  full_name        TEXT NOT NULL,
+  email            TEXT NOT NULL,             -- stored lower-case
+  phone            TEXT NOT NULL,
+  password_hash    TEXT,                      -- set when they accept the invite
+  status           TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','removed')),
+  bank_name        TEXT,
+  bank_code        TEXT,
+  account_number   TEXT,
+  account_name     TEXT,
+  bank_verified_at TEXT,
+  settlement_ref   TEXT,                      -- Paystack subaccount for the FM service charge
+  payout_schedule  TEXT NOT NULL DEFAULT 'daily' CHECK (payout_schedule IN ('daily','weekly','monthly')),
+  created_at       TEXT NOT NULL DEFAULT ${NOW},
+  removed_at       TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS facility_managers_email_live ON facility_managers(email) WHERE status != 'removed';
+
+-- Common meters (kind 'common'): power for shared areas, no tenant. The owner picks
+-- the tenant meters each serves; its collection plan (JSON) is proposed by the FM
+-- and approved by the owner.
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'tenant' CHECK (kind IN ('tenant','common'));
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS common_label TEXT;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS facility_manager_id INTEGER REFERENCES facility_managers(id);
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS common_plan TEXT;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS common_plan_proposed TEXT;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS common_plan_proposed_at TEXT;
+-- Plan 3: the FM's monthly service charge owed by the tenant of a served meter.
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS fm_due_kobo BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS fm_billed_until TEXT;
+CREATE TABLE IF NOT EXISTS common_served (
+  common_meter_id INTEGER NOT NULL REFERENCES meters(id),
+  meter_id        INTEGER NOT NULL REFERENCES meters(id),
+  PRIMARY KEY (common_meter_id, meter_id)
+);
+
+-- Plans 1 and 4: the common-area levy on a tenant purchase, and the units it bought
+-- for the common meter (minted right after the tenant's token).
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS common_levy_kobo BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS common_meter_id TEXT;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS fm_id INTEGER;
+CREATE TABLE IF NOT EXISTS common_vends (
+  ${ID},
+  purchase_reference TEXT NOT NULL UNIQUE,
+  common_meter_id    TEXT NOT NULL,
+  amount_kobo        BIGINT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','vended')),
+  token              TEXT,
+  units              DOUBLE PRECISION,
+  receipt_id         TEXT,
+  delivery           TEXT,
+  task_id            TEXT,
+  failure_reason     TEXT,
+  created_at         TEXT NOT NULL DEFAULT ${NOW},
+  vended_at          TEXT
+);
+ALTER TABLE tamper_tokens ADD COLUMN IF NOT EXISTS fm_id INTEGER;
+
+-- Facility managers buy common-meter tokens and receive notifications; tenants pay
+-- the FM's service charge on its own.
+ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_initiated_by_check;
+ALTER TABLE purchases ADD CONSTRAINT purchases_initiated_by_check CHECK (initiated_by IN ('tenant','landlord','fm'));
+ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_kind_check;
+ALTER TABLE purchases ADD CONSTRAINT purchases_kind_check CHECK (kind IN ('units','service','fm_charge'));
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_type_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_type_check CHECK (recipient_type IN ('landlord','tenant','fm'));
 `;
 
 const INT8 = 20;

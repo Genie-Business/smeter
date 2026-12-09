@@ -31,7 +31,7 @@ export const serviceTokenDto = (t) => ({
   maximumPower: t.max_power_w ?? null,
   reason: t.reason,
   delivery: t.delivery ?? 'manual',
-  by: t.staff_name ?? null,
+  by: t.staff_name ?? (t.fm_name ? `${t.fm_name} (facility manager)` : null),
   createdAt: t.created_at,
 });
 
@@ -52,7 +52,7 @@ async function customerOf(meterId) {
 }
 
 /** Issue a service token on the head-end, log it, optionally send it to the meter. */
-export async function issueServiceToken({ kind, meterId, reason, maximumPower, sendToMeter, staff }) {
+export async function issueServiceToken({ kind, meterId, reason, maximumPower, sendToMeter, staff = null, fm = null }) {
   await requireHeadEnd('service tokens');
   let minted;
   let taskId = null;
@@ -69,9 +69,9 @@ export async function issueServiceToken({ kind, meterId, reason, maximumPower, s
     throw asUpstream(err);
   }
   const row = await db().get(
-    `INSERT INTO tamper_tokens (meter_id, token, receipt_id, reason, staff_id, kind, max_power_w, task_id, delivery)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-    meterId, minted.token, minted.receiptId, reason, staff.id, kind,
+    `INSERT INTO tamper_tokens (meter_id, token, receipt_id, reason, staff_id, fm_id, kind, max_power_w, task_id, delivery)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    meterId, minted.token, minted.receiptId, reason, staff?.id ?? null, fm?.id ?? null, kind,
     kind === 'power_limit' ? Math.round(maximumPower) : null, taskId, taskId ? 'ota_queued' : 'manual',
   );
   const meter = await db().get("SELECT landlord_id FROM meters WHERE meter_id = ? AND status != 'removed'", meterId);
@@ -85,10 +85,10 @@ export async function issueServiceToken({ kind, meterId, reason, maximumPower, s
     await notify({
       recipientType: 'landlord', recipientId: meter.landlord_id, kind: 'tamper',
       title: kind === 'clear_tamper' ? 'Tamper token issued' : `${LABELS[kind]} token issued`,
-      body: `The smeter team issued a token ${what} on meter ${meterId}. ${taskId ? 'It is being sent to the meter.' : 'Enter it on the meter to apply it.'}`,
+      body: `${fm ? `Your facility manager ${fm.full_name}` : 'The smeter team'} issued a token ${what} on meter ${meterId}. ${taskId ? 'It is being sent to the meter.' : 'Enter it on the meter to apply it.'}`,
     });
   }
-  return serviceTokenDto({ ...row, staff_name: staff.name });
+  return serviceTokenDto({ ...row, staff_name: staff?.name ?? null, fm_name: fm?.full_name ?? null });
 }
 
 /** Settle tokens sent over GPRS that the head-end has finished with. */
@@ -106,13 +106,19 @@ async function syncServiceTokenDeliveries(rows) {
   }
 }
 
-export async function listServiceTokens({ meterId = null, kind = null } = {}) {
+export async function listServiceTokens({ meterId = null, kind = null, meterIds = null } = {}) {
   const where = [];
   const args = [];
   if (meterId) { where.push('t.meter_id = ?'); args.push(meterId); }
+  if (meterIds) {
+    if (!meterIds.length) return [];
+    where.push(`t.meter_id IN (${meterIds.map(() => '?').join(',')})`);
+    args.push(...meterIds);
+  }
   if (kind) { where.push('t.kind = ?'); args.push(kind); }
   const rows = await db().all(
-    `SELECT t.*, s.name AS staff_name FROM tamper_tokens t LEFT JOIN staff s ON s.id = t.staff_id
+    `SELECT t.*, s.name AS staff_name, f.full_name AS fm_name FROM tamper_tokens t
+     LEFT JOIN staff s ON s.id = t.staff_id LEFT JOIN facility_managers f ON f.id = t.fm_id
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY t.id DESC LIMIT 100`,
     ...args,
   );

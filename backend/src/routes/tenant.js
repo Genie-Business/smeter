@@ -1,3 +1,4 @@
+import { accrueFmCharge, tenantFacility } from '../services/facility.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -7,7 +8,7 @@ import { listNotifications, markAllRead, unreadCount } from '../services/notific
 import { accrueServiceCharge } from '../services/service-charge.js';
 import { refreshMeter, syncDeliveries, syncPhase } from '../services/meter-sync.js';
 import { liveReading, monthSummary, unitsBalance, usageReport } from '../services/usage.js';
-import { createPurchase, createServicePayment, getPurchase, purchaseDto, quoteFor, settlePayment, sourcePrice } from '../services/vending.js';
+import { createFmChargePayment, createPurchase, createServicePayment, getPurchase, purchaseDto, quoteFor, settlePayment, sourcePrice } from '../services/vending.js';
 import { badRequest, notFound } from '../util/errors.js';
 import { koboToNaira, nairaToKobo, pageParams, parse } from '../util/http.js';
 import { tenantDto } from './dto.js';
@@ -44,6 +45,7 @@ tenantRoutes.patch('/me', async (req, res) => {
 
 tenantRoutes.get('/dashboard', async (req, res) => {
   req.meter = await accrueServiceCharge(await refreshMeter(req.meter)); // bills a new month before showing what's due
+  req.meter = await accrueFmCharge(req.meter); // and the facility manager's charge (facility plan 3)
   await syncDeliveries({ meterId: req.meter.meter_id });
   const [recent, landlord, last, points, pointsB, month, unread] = await Promise.all([
     db().all(
@@ -62,6 +64,7 @@ tenantRoutes.get('/dashboard', async (req, res) => {
     unreadCount('tenant', req.meter.meter_id),
   ]);
   res.json({
+    facility: await tenantFacility(req.meter),
     tenant: tenantDto(req.meter, landlord),
     points,
     ...(req.meter.dual_source && req.meter.source_b_prepaid ? { pointsB } : {}),
@@ -134,6 +137,13 @@ tenantRoutes.post('/service-charge', async (req, res) => {
     fee: koboToNaira(result.fee),
     total: koboToNaira(result.total),
   });
+});
+
+// Pay the facility manager's monthly charge (facility plan 3) on its own.
+tenantRoutes.post('/facility-charge', async (req, res) => {
+  const { channel } = parse(z.object({ channel: channelField }), req.body ?? {});
+  const landlord = await landlordOf(req.meter);
+  res.status(201).json(await createFmChargePayment({ meter: req.meter, landlord, channel }));
 });
 
 tenantRoutes.get('/purchases', async (req, res) => {

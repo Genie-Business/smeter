@@ -137,7 +137,11 @@ const MOCK_BANKS = [
 class MockPayments {
   name = 'mock';
 
-  async initialize({ reference, amountKobo }) {
+  inits = []; // checkouts started (tests check the split)
+
+  async initialize({ reference, amountKobo, split }) {
+    this.inits.push({ reference, amountKobo, split: split ?? null });
+    if (this.inits.length > 200) this.inits.shift();
     await db().run(
       `INSERT INTO mock_payments (reference, status, amount_kobo) VALUES (?, 'pending', ?)
        ON CONFLICT (reference) DO NOTHING`,

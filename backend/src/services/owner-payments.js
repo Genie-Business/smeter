@@ -14,13 +14,14 @@ const SCHEDULES = { daily: 'daily', weekly: 'weekly', monthly: 'monthly' };
 export function ownerShare(p, sourceLabel) {
   const lines = [{ label: sourceLabel ? `Power (${sourceLabel})` : 'Power', kobo: Number(p.energy_kobo) || 0 }];
   if (Number(p.debt_kobo) > 0) lines.push({ label: 'Old debt recovered', kobo: Number(p.debt_kobo) });
+  if (Number(p.common_levy_kobo) > 0) lines.push({ label: 'Common-area levy (for the common meter)', kobo: Number(p.common_levy_kobo) });
   if (Number(p.service_owner_kobo) > 0) lines.push({ label: 'Meter service charge (yours)', kobo: -Number(p.service_owner_kobo) });
   if (p.fee_bearer === 'landlord' && Number(p.fee_kobo) > 0) lines.push({ label: 'Payment fee (you cover it)', kobo: -Number(p.fee_kobo) });
   return { lines, netKobo: Number(p.landlord_net_kobo) || 0 };
 }
 
 export async function notifyOwnerOfPayment(p) {
-  if (!p || p.kind === 'service') return;
+  if (!p || p.kind === 'service' || p.kind === 'fm_charge') return;
   try {
     const [owner, meter] = await Promise.all([
       db().get('SELECT * FROM landlords WHERE id = ?', p.landlord_id),

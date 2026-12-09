@@ -137,6 +137,32 @@ authRoutes.post('/password/reset', authLimiter, async (req, res) => {
 const linkedMeter = (meterId) =>
   db().get("SELECT * FROM meters WHERE meter_id = ? AND status IN ('invited','active')", meterId);
 
+// ---- Facility managers ------------------------------------------------------------
+// Invited by a property owner (an emailed setup code), they choose a password here.
+
+const fmDtoMini = (fm, owner) => ({ id: fm.id, fullName: fm.full_name, email: fm.email, phone: fm.phone, owner: owner ? { name: owner.full_name } : null });
+
+authRoutes.post('/fm/setup', authLimiter, async (req, res) => {
+  const body = parse(z.object({ email: z.string().trim().toLowerCase().email('Enter your email'), code: z.string().trim(), password }), req.body);
+  const fm = await db().get("SELECT * FROM facility_managers WHERE email = ? AND status != 'removed'", body.email);
+  if (!fm) throw notFound('No facility manager invite for that email. Ask the property owner to add you.');
+  await consumeOtp({ purpose: 'fm_setup', subject: `fm:${fm.id}`, code: body.code });
+  await db().run("UPDATE facility_managers SET password_hash = ?, status = 'active' WHERE id = ?", await hashPassword(body.password), fm.id);
+  const owner = await db().get('SELECT full_name FROM landlords WHERE id = ?', fm.landlord_id);
+  res.json({ token: await signAccessToken({ role: 'fm', sub: fm.id }), facilityManager: fmDtoMini(fm, owner) });
+});
+
+authRoutes.post('/fm/login', authLimiter, async (req, res) => {
+  const body = parse(z.object({ email: z.string().trim().toLowerCase(), password: z.string().min(1).max(200) }), req.body);
+  const fm = await db().get("SELECT * FROM facility_managers WHERE email = ? AND status = 'active'", body.email);
+  if (!fm || !fm.password_hash || !(await verifyPassword(body.password, fm.password_hash))) {
+    throw unauthorized('Incorrect email or password');
+  }
+  const owner = await db().get('SELECT full_name, deleted_at FROM landlords WHERE id = ?', fm.landlord_id);
+  if (!owner || owner.deleted_at) throw unauthorized('The property owner’s account is no longer active');
+  res.json({ token: await signAccessToken({ role: 'fm', sub: fm.id }), facilityManager: fmDtoMini(fm, owner) });
+});
+
 // The store-review demo meter (see config.otp.reviewMeterId).
 const isReviewMeter = (meterId) => Boolean(config.otp.reviewMeterId && config.otp.reviewCode && meterId === config.otp.reviewMeterId);
 

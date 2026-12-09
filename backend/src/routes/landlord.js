@@ -21,6 +21,7 @@ import { normalizePhone } from '../util/phone.js';
 import { applyDualSource, checkPrepaidB, dualSourceFields } from '../services/dual-source.js';
 import { syncTariff, syncTariffB } from '../services/head-end-tariffs.js';
 import { landlordDto, meterDto, ownerSetup } from './dto.js';
+import { ownerFacilityRoutes } from './owner-facility.js';
 
 export const landlordRoutes = Router();
 landlordRoutes.use(requireLandlord());
@@ -634,6 +635,7 @@ landlordRoutes.post('/notifications/read', async (req, res) => {
 
 export function quoteDto(q) {
   return {
+    commonLevy: koboToNaira(q.commonLevyKobo ?? 0), // common-area levy, added on top
     amount: koboToNaira(q.amountKobo),
     debtRecovered: koboToNaira(q.debtKobo),
     energyAmount: koboToNaira(q.energyKobo),
@@ -645,3 +647,6 @@ export function quoteDto(q) {
     total: koboToNaira(q.totalKobo),
   };
 }
+
+// Facility managers and common meters.
+landlordRoutes.use(ownerFacilityRoutes);

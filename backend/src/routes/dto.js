@@ -71,6 +71,9 @@ export function sourcesDto(m) {
 export function meterDto(m) {
   return {
     meterId: m.meter_id,
+    kind: m.kind ?? 'tenant', // 'common' powers shared areas and has no tenant
+    commonLabel: m.common_label ?? null,
+    facilityManagerId: m.facility_manager_id ?? null,
     address: m.address,
     apartment: m.apartment,
     tenant: {

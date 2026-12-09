@@ -6,7 +6,7 @@ import { badRequest, tooMany } from '../util/errors.js';
 const hash = (code) => createHash('sha256').update(`${config.jwtSecret}:${code}`).digest();
 
 /** Issue a 6-digit code, invalidating earlier unconsumed codes for the same subject. */
-export async function issueOtp({ purpose, subject, payload }) {
+export async function issueOtp({ purpose, subject, payload, ttlMinutes }) {
   const recent = await db().get(
     `SELECT COUNT(*) AS n FROM otps WHERE purpose = ? AND subject = ? AND created_at > ?`,
     purpose, subject, new Date(Date.now() - 60 * 60 * 1000).toISOString(),
@@ -14,7 +14,7 @@ export async function issueOtp({ purpose, subject, payload }) {
   if (recent.n >= 5) throw tooMany('Too many codes requested. Try again in an hour.');
 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const expires = new Date(Date.now() + config.otp.ttlMinutes * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + (ttlMinutes ?? config.otp.ttlMinutes) * 60 * 1000).toISOString();
   await db().run(
     `UPDATE otps SET consumed_at = ? WHERE purpose = ? AND subject = ? AND consumed_at IS NULL`,
     now(), purpose, subject,

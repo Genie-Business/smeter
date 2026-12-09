@@ -8,6 +8,7 @@ import { publicRoutes } from './routes/public.js';
 import { serveUpload, staffRoutes } from './routes/staff.js';
 import { supportRoutes } from './routes/support.js';
 import { tenantRoutes } from './routes/tenant.js';
+import { fmRoutes } from './routes/fm.js';
 import { geniMode, refreshGeni } from './geni/index.js';
 import { getTariffSettings } from './services/settings.js';
 import { sweepOnce } from './services/sweeper.js';
@@ -73,6 +74,7 @@ export function createApp() {
   app.use('/v1/auth', authRoutes);
   app.use('/v1/landlord', landlordRoutes);
   app.use('/v1/tenant', tenantRoutes);
+  app.use('/v1/fm', fmRoutes);
   app.use('/v1/support', supportRoutes);
   app.use('/v1/public', publicRoutes);
   app.use('/v1/staff', staffRoutes);

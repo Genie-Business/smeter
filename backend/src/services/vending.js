@@ -15,6 +15,7 @@ import { badRequest, conflict, notFound, upstream } from '../util/errors.js';
 import { koboToNaira } from '../util/http.js';
 import { notify } from './notifications.js';
 import { notifyOwnerOfPayment } from './owner-payments.js';
+import { accrueFmCharge, applyFmChargePayment, fmChargeFor, levyFor, vendCommonShare } from './facility.js';
 import { grossUp, quote } from './pricing.js';
 import { accrueServiceCharge, applyServicePayment, serviceInput } from './service-charge.js';
 import { getTariffSettings, paymentParams } from './settings.js';
@@ -35,6 +36,10 @@ export function sourcePrice(meter, landlord, source = 'a') {
 
 export async function quoteFor(meter, landlord, amountKobo, params, { initiatedBy = 'tenant', source = 'a' } = {}) {
   const b = source === 'b';
+  const common = meter.kind === 'common';
+  // A tenant's grid purchase on a meter served by a common meter carries the
+  // common-area levy (facility plans 1 and 4).
+  const levy = !common && !b && initiatedBy === 'tenant' ? await levyFor(meter) : { levyPerKwhKobo: 0 };
   // Source B (the owner's own supply, e.g. a generator): no utility base cost, and the
   // tenant's grid debt and the meter's GPRS service charge stay on source A purchases.
   return quote({
@@ -42,9 +47,10 @@ export async function quoteFor(meter, landlord, amountKobo, params, { initiatedB
     unitPriceKobo: sourcePrice(meter, landlord, source),
     baseCostKobo: b ? 0 : Math.round((await getTariffSettings()).baseUnitCostNaira * 100),
     feeBearer: landlord.fee_bearer,
-    debtKobo: b ? 0 : meter.debt_kobo,
-    debtPercent: b ? 0 : meter.debt_recovery_percent,
-    service: b ? null : await serviceInput(meter, { initiatedBy }),
+    debtKobo: b || common ? 0 : meter.debt_kobo,
+    debtPercent: b || common ? 0 : meter.debt_recovery_percent,
+    service: b || common ? null : await serviceInput(meter, { initiatedBy }),
+    levyPerKwhKobo: levy.levyPerKwhKobo,
   }, params ?? (await paymentParams()));
 }
 
@@ -102,7 +108,43 @@ export async function createServicePayment({ meter, landlord, channel }) {
   return { reference, authorizationUrl: init.authorizationUrl, amount: due, fee: total - due, total };
 }
 
-export async function createPurchase({ meter, landlord, amountKobo, initiatedBy, email, channel, source = 'a' }) {
+/**
+ * The tenant pays the facility manager's monthly charge (facility plan 3) on its
+ * own. It settles to the FM's payout account; the gateway fee is added on top.
+ */
+export async function createFmChargePayment({ meter, landlord, channel }) {
+  const m = await accrueFmCharge(meter);
+  const charge = await fmChargeFor(m);
+  if (!charge || m.fm_due_kobo <= 0) throw conflict('There is no facility charge to pay right now');
+  if (!charge.fm.settlement_ref) throw conflict('The facility manager hasn’t added a payout account yet. Try again later.');
+  await requireLiveHeadEnd();
+  const params = await paymentParams();
+  if (channel && !params.channels.includes(channel)) {
+    throw badRequest('That payment method isn’t available right now. Choose another one.');
+  }
+  const due = Number(m.fm_due_kobo);
+  const total = grossUp(due, params);
+  const reference = newReference();
+  await db().run(
+    `INSERT INTO purchases (reference, meter_id, landlord_id, initiated_by, amount_kobo, debt_kobo, energy_kobo,
+       fee_kobo, fee_bearer, total_kobo, landlord_net_kobo, unit_price_kobo, base_cost_kobo, provider, kind, fm_id)
+     VALUES (?, ?, ?, 'tenant', ?, 0, 0, ?, 'tenant', ?, 0, ?, 0, ?, 'fm_charge', ?)`,
+    reference, m.meter_id, landlord.id, due, total - due, total, landlord.unit_price_kobo, payments().name, charge.fm.id,
+  );
+  const init = await startCheckout(reference, {
+    reference,
+    amountKobo: total,
+    email: m.tenant_email || `${m.meter_id}@tenants.smeter.app`,
+    callbackUrl: `${config.publicUrl}/pay/return?reference=${encodeURIComponent(reference)}`,
+    channels: channel ? [channel] : params.channels,
+    metadata: { meterId: m.meter_id, landlordId: landlord.id, kind: 'fm_charge' },
+    // The charge goes to the FM; the platform keeps only the gateway fee.
+    split: { subaccount: charge.fm.settlement_ref, platformShareKobo: total - due, bearer: 'account' },
+  });
+  return { reference, authorizationUrl: init.authorizationUrl, amount: koboToNaira(due), fee: koboToNaira(total - due), total: koboToNaira(total) };
+}
+
+export async function createPurchase({ meter, landlord, amountKobo, initiatedBy, email, channel, source = 'a', fm = null }) {
   if (meter.status !== 'active' && initiatedBy === 'tenant') throw badRequest('This meter is not active yet');
   // Never take real money for tokens from the simulated head-end.
   await requireLiveHeadEnd();
@@ -111,29 +153,33 @@ export async function createPurchase({ meter, landlord, amountKobo, initiatedBy,
   if (!landlord.settlement_ref) {
     throw conflict(initiatedBy === 'landlord'
       ? 'Add and verify your payout bank account before buying units.'
-      : 'Your property owner hasn’t finished setting up payments for this meter yet. Please ask them to add their payout bank account.');
+      : initiatedBy === 'fm'
+        ? 'The property owner hasn’t added a payout bank account yet, so power can’t be bought for this meter.'
+        : 'Your property owner hasn’t finished setting up payments for this meter yet. Please ask them to add their payout bank account.');
   }
   const params = await paymentParams();
   if (channel && !params.channels.includes(channel)) {
     throw badRequest('That payment method isn’t available right now. Choose another one.');
   }
   const q = await quoteFor(meter, landlord, amountKobo, params, { initiatedBy, source });
+  const common = q.commonLevyKobo > 0 ? (await levyFor(meter)).common : null;
   const reference = newReference();
 
   await db().run(
     `INSERT INTO purchases (reference, meter_id, landlord_id, initiated_by, amount_kobo, debt_kobo, energy_kobo,
        fee_kobo, fee_bearer, total_kobo, landlord_net_kobo, unit_price_kobo, base_cost_kobo, provider,
-       service_kobo, service_owner_kobo, service_days, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       service_kobo, service_owner_kobo, service_days, source, common_levy_kobo, common_meter_id, fm_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     reference, meter.meter_id, landlord.id, initiatedBy, q.amountKobo, q.debtKobo, q.energyKobo,
     q.feeKobo, q.feeBearer, q.totalKobo, q.landlordNetKobo, sourcePrice(meter, landlord, source), q.baseKobo, payments().name,
     q.serviceKobo, q.serviceOwnerKobo, q.serviceDays, source,
+    common ? q.commonLevyKobo : 0, common?.meter_id ?? null, fm?.id ?? null,
   );
 
   const init = await startCheckout(reference, {
     reference,
     amountKobo: q.totalKobo,
-    email: email || meter.tenant_email || `${meter.meter_id}@tenants.smeter.app`,
+    email: email || fm?.email || meter.tenant_email || `${meter.meter_id}@tenants.smeter.app`,
     callbackUrl: `${config.publicUrl}/pay/return?reference=${encodeURIComponent(reference)}`,
     channels: channel ? [channel] : params.channels,
     metadata: { meterId: meter.meter_id, landlordId: landlord.id, units: q.units },
@@ -219,6 +265,13 @@ export async function vend(reference) {
     });
     return getPurchase(reference);
   }
+  if (p.kind === 'fm_charge') {
+    await tx(async () => {
+      await setStatus(reference, 'vending', 'vended', { vended_at: now(), units: 0, failure_reason: null });
+    });
+    await applyFmChargePayment(p);
+    return getPurchase(reference);
+  }
   const meter = await db().get('SELECT * FROM meters WHERE meter_id = ?', p.meter_id);
   const client = geni();
 
@@ -274,7 +327,22 @@ export async function vend(reference) {
     await applyServicePayment(p);
   });
 
+  // The common-area levy becomes power on the common meter straight away.
+  if (Number(p.common_levy_kobo) > 0) {
+    await vendCommonShare(p).catch((err) => console.error('[vend] common share failed', reference, err.message));
+  }
+
   const units = `${minted.units.toFixed(2)} kWh`;
+  if (meter?.kind === 'common') {
+    // Power bought for a common meter: tell whoever bought it, not a tenant.
+    const who = p.fm_id ? { recipientType: 'fm', recipientId: p.fm_id } : { recipientType: 'landlord', recipientId: p.landlord_id };
+    await notify({
+      ...who, kind: 'vended',
+      title: delivery === 'manual' ? 'Common meter token ready' : 'Common meter units on the way',
+      body: `${units} for ${meter.common_label || `meter ${p.meter_id}`}${delivery === 'ota_queued' ? ' is being sent to the meter.' : `. Enter ${formatToken(minted.token)} on the meter.`}`,
+    });
+    return getPurchase(reference);
+  }
   await notify({
     recipientType: 'tenant', recipientId: p.meter_id, kind: 'vended',
     title: delivery === 'manual' ? 'Your token is ready' : 'Power units on the way',
@@ -306,6 +374,7 @@ export function purchaseDto(p, { includeToken = true } = {}) {
     feeBearer: p.fee_bearer,
     serviceCharge: koboToNaira((p.service_kobo ?? 0) - (p.service_owner_kobo ?? 0)), // paid by the buyer
     serviceDays: p.service_days ?? 0,
+    commonLevy: koboToNaira(p.common_levy_kobo ?? 0),
     total: koboToNaira(p.total_kobo),
     unitPrice: koboToNaira(p.unit_price_kobo),
     units: p.units,

@@ -50,7 +50,7 @@ export function serviceCharge(units, service) {
   return { tenantKobo, ownerDueKobo: service.ownerDueKobo ?? 0, days };
 }
 
-export function quote({ amountKobo, unitPriceKobo, baseCostKobo, feeBearer, debtKobo = 0, debtPercent = 0, service }, p = config.payments) {
+export function quote({ amountKobo, unitPriceKobo, baseCostKobo, feeBearer, debtKobo = 0, debtPercent = 0, service, levyPerKwhKobo = 0 }, p = config.payments) {
   if (!unitPriceKobo || unitPriceKobo <= 0) throw conflict('Your landlord has not set a unit price yet');
   if (amountKobo < p.minPurchaseKobo) throw badRequest(`Minimum purchase is ₦${p.minPurchaseKobo / 100}`);
   if (amountKobo > p.maxPurchaseKobo) throw badRequest(`Maximum purchase is ₦${(p.maxPurchaseKobo / 100).toLocaleString('en-NG')}`);
@@ -61,7 +61,10 @@ export function quote({ amountKobo, unitPriceKobo, baseCostKobo, feeBearer, debt
   const base = Math.round(units * baseCostKobo);
   const markup = energy - base;
   const svc = serviceCharge(units, service);
-  const charged = amountKobo + svc.tenantKobo; // service is paid on top of the amount
+  // Common-area levy (facility plans 1 and 4): per kWh bought, paid on top, and it
+  // goes to the owner, who pays for the common meter's power.
+  const levy = Math.round(units * Math.max(0, levyPerKwhKobo));
+  const charged = amountKobo + svc.tenantKobo + levy; // service and levy are paid on top of the amount
 
   let total;
   let fee;
@@ -83,6 +86,7 @@ export function quote({ amountKobo, unitPriceKobo, baseCostKobo, feeBearer, debt
   }
   // An owner-paid service charge comes out of what's left of their share; any
   // remainder stays due for the next purchase.
+  landlordNet += levy;
   const ownerService = Math.min(svc.ownerDueKobo, landlordNet);
   landlordNet -= ownerService;
   platformShare += ownerService;
@@ -99,6 +103,7 @@ export function quote({ amountKobo, unitPriceKobo, baseCostKobo, feeBearer, debt
     serviceTenantKobo: svc.tenantKobo,
     serviceOwnerKobo: ownerService,
     serviceDays: svc.days,
+    commonLevyKobo: levy,
     servicePayer: service?.payer ?? null,
     totalKobo: total,
     landlordNetKobo: landlordNet,
