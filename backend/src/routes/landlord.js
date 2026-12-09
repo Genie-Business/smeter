@@ -22,6 +22,7 @@ import { applyDualSource, checkPrepaidB, dualSourceFields } from '../services/du
 import { syncTariff, syncTariffB } from '../services/head-end-tariffs.js';
 import { landlordDto, meterDto, ownerSetup } from './dto.js';
 import { ownerFacilityRoutes } from './owner-facility.js';
+import { propertyRoutes } from './properties.js';
 
 export const landlordRoutes = Router();
 landlordRoutes.use(requireLandlord());
@@ -497,7 +498,8 @@ landlordRoutes.patch('/meters/:meterId', async (req, res) => {
 
 landlordRoutes.delete('/meters/:meterId', async (req, res) => {
   const meter = await ownedMeter(req.landlord, req.params.meterId);
-  await db().run("UPDATE meters SET status = 'removed' WHERE id = ?", meter.id);
+  await db().run("UPDATE meters SET status = 'removed', property_id = NULL WHERE id = ?", meter.id);
+  await db().run('DELETE FROM common_served WHERE meter_id = ?', meter.id);
   res.json({ ok: true });
 });
 
@@ -562,7 +564,8 @@ landlordRoutes.post('/purchases', async (req, res) => {
 
 landlordRoutes.get('/purchases/:reference', async (req, res) => {
   let p = await getPurchase(req.params.reference);
-  if (!p || p.landlord_id !== req.landlord.id) throw notFound('Transaction not found');
+  // An owner paying their share of a property's common meter follows their own payment too.
+  if (!p || (p.landlord_id !== req.landlord.id && p.payer_landlord_id !== req.landlord.id)) throw notFound('Transaction not found');
   if (p.status === 'pending' || p.status === 'paid') {
     try {
       p = await settlePayment(p.reference, { source: 'poll' });
@@ -650,3 +653,4 @@ export function quoteDto(q) {
 
 // Facility managers and common meters.
 landlordRoutes.use(ownerFacilityRoutes);
+landlordRoutes.use(propertyRoutes);

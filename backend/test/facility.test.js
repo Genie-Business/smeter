@@ -156,7 +156,7 @@ test('plan 2 (owner pays): no levy; the FM can buy the common meter\'s power, se
   const got = await api.call('GET', `/v1/fm/purchases/${buy.body.reference}`, { token: fm });
   assert.equal(got.body.purchase.status, 'vended');
   const n = await api.call('GET', '/v1/fm/notifications', { token: fm });
-  assert.ok(n.body.data.some((x) => x.title === 'Common meter units on the way'));
+  assert.ok(n.body.data.some((x) => x.title.startsWith('Units on the way to') && x.body.includes('bought by the facility manager')));
 });
 
 test('plan 3: the FM\'s monthly charge is owed by occupied flats, paid on its own, settled to the FM', async () => {

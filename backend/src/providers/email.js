@@ -93,6 +93,16 @@ export function fmInviteEmail({ to, ownerName, fmName, code, days }) {
   return { to, subject, text, html };
 }
 
+/** A property manager invites another flat owner into their property. */
+export function propertyInviteEmail({ to, managerName, propertyName, address }) {
+  const subject = `${managerName} invited you to ${propertyName} on smeter`;
+  const text = `${managerName} invited you to join ${propertyName} (${address}) on smeter as a flat owner. Owners in a property share its common meters (pool, security lights, lifts) and approve changes to them together. Your flats, prices, tenants and payouts stay yours. Open the smeter app, sign in or register as a property owner with this email address, then accept the invite under Profile > Properties.`;
+  const html = layout(`Join ${esc(propertyName)} on smeter`, `<p style="margin:0 0 12px">${esc(managerName)} invited you to join <b>${esc(propertyName)}</b> (${esc(address)}) on smeter as a flat owner.</p>
+<p style="margin:0 0 12px">Owners in a property share its common meters (pool, security lights, lifts) and approve changes to them together. Your flats, prices, tenants and payouts stay yours.</p>
+<p style="margin:0;color:#62615d">Open the smeter app, sign in or register as a property owner with <b>${esc(to)}</b>, then accept the invite under <b>Profile › Properties</b>.</p>`);
+  return { to, subject, text, html };
+}
+
 /** Owner's notice of a confirmed payment and their share of it. */
 export function ownerPaymentEmail({ to, ownerName, title, paid, payout, reference, lines, total }) {
   const subject = title;

@@ -375,6 +375,56 @@ ALTER TABLE purchases DROP CONSTRAINT IF EXISTS purchases_kind_check;
 ALTER TABLE purchases ADD CONSTRAINT purchases_kind_check CHECK (kind IN ('units','service','fm_charge'));
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_recipient_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_recipient_type_check CHECK (recipient_type IN ('landlord','tenant','fm'));
+
+-- Properties with several owners: one manager runs the shared parts (common meters,
+-- facility managers, plans); changes need owners holding a majority of the flats.
+CREATE TABLE IF NOT EXISTS properties (
+  id          SERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  address     TEXT NOT NULL,
+  manager_id  INTEGER NOT NULL REFERENCES landlords(id),
+  created_at  TEXT NOT NULL DEFAULT ${NOW}
+);
+CREATE TABLE IF NOT EXISTS property_owners (
+  id           SERIAL PRIMARY KEY,
+  property_id  INTEGER NOT NULL REFERENCES properties(id),
+  landlord_id  INTEGER REFERENCES landlords(id),
+  email        TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','removed')),
+  invited_at   TEXT NOT NULL DEFAULT ${NOW},
+  joined_at    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS property_owners_live ON property_owners(property_id, email) WHERE status != 'removed';
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS property_id INTEGER REFERENCES properties(id);
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS owner_billed_until TEXT;
+ALTER TABLE facility_managers ADD COLUMN IF NOT EXISTS property_id INTEGER REFERENCES properties(id);
+CREATE TABLE IF NOT EXISTS property_changes (
+  id              SERIAL PRIMARY KEY,
+  property_id     INTEGER NOT NULL REFERENCES properties(id),
+  action          TEXT NOT NULL,
+  payload         TEXT NOT NULL,
+  summary         TEXT NOT NULL,
+  proposed_by     TEXT NOT NULL,            -- 'landlord:<id>' or 'fm:<id>'
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','failed')),
+  failure_reason  TEXT,
+  created_at      TEXT NOT NULL DEFAULT ${NOW},
+  decided_at      TEXT
+);
+CREATE TABLE IF NOT EXISTS property_votes (
+  change_id    INTEGER NOT NULL REFERENCES property_changes(id),
+  landlord_id  INTEGER NOT NULL REFERENCES landlords(id),
+  approve      BOOLEAN NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT ${NOW},
+  PRIMARY KEY (change_id, landlord_id)
+);
+-- "Owner pays" split by flats: each owner's running share of a common meter's monthly amount.
+CREATE TABLE IF NOT EXISTS common_owner_dues (
+  common_meter_id  INTEGER NOT NULL REFERENCES meters(id),
+  landlord_id      INTEGER NOT NULL REFERENCES landlords(id),
+  due_kobo         BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (common_meter_id, landlord_id)
+);
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS payer_landlord_id INTEGER REFERENCES landlords(id);
 `;
 
 const INT8 = 20;

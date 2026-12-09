@@ -15,7 +15,8 @@ import { badRequest, conflict, notFound, upstream } from '../util/errors.js';
 import { koboToNaira } from '../util/http.js';
 import { notify } from './notifications.js';
 import { notifyOwnerOfPayment } from './owner-payments.js';
-import { accrueFmCharge, applyFmChargePayment, fmChargeFor, levyFor, vendCommonShare } from './facility.js';
+import { accrueFmCharge, applyFmChargePayment, fmChargeFor, levyFor, notifyCommonToken, vendCommonShare } from './facility.js';
+import { applyOwnerSharePayment } from './properties.js';
 import { grossUp, quote } from './pricing.js';
 import { accrueServiceCharge, applyServicePayment, serviceInput } from './service-charge.js';
 import { getTariffSettings, paymentParams } from './settings.js';
@@ -144,7 +145,7 @@ export async function createFmChargePayment({ meter, landlord, channel }) {
   return { reference, authorizationUrl: init.authorizationUrl, amount: koboToNaira(due), fee: koboToNaira(total - due), total: koboToNaira(total) };
 }
 
-export async function createPurchase({ meter, landlord, amountKobo, initiatedBy, email, channel, source = 'a', fm = null }) {
+export async function createPurchase({ meter, landlord, amountKobo, initiatedBy, email, channel, source = 'a', fm = null, payer = null }) {
   if (meter.status !== 'active' && initiatedBy === 'tenant') throw badRequest('This meter is not active yet');
   // Never take real money for tokens from the simulated head-end.
   await requireLiveHeadEnd();
@@ -168,12 +169,12 @@ export async function createPurchase({ meter, landlord, amountKobo, initiatedBy,
   await db().run(
     `INSERT INTO purchases (reference, meter_id, landlord_id, initiated_by, amount_kobo, debt_kobo, energy_kobo,
        fee_kobo, fee_bearer, total_kobo, landlord_net_kobo, unit_price_kobo, base_cost_kobo, provider,
-       service_kobo, service_owner_kobo, service_days, source, common_levy_kobo, common_meter_id, fm_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       service_kobo, service_owner_kobo, service_days, source, common_levy_kobo, common_meter_id, fm_id, payer_landlord_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     reference, meter.meter_id, landlord.id, initiatedBy, q.amountKobo, q.debtKobo, q.energyKobo,
     q.feeKobo, q.feeBearer, q.totalKobo, q.landlordNetKobo, sourcePrice(meter, landlord, source), q.baseKobo, payments().name,
     q.serviceKobo, q.serviceOwnerKobo, q.serviceDays, source,
-    common ? q.commonLevyKobo : 0, common?.meter_id ?? null, fm?.id ?? null,
+    common ? q.commonLevyKobo : 0, common?.meter_id ?? null, fm?.id ?? null, payer?.id ?? null,
   );
 
   const init = await startCheckout(reference, {
@@ -325,6 +326,7 @@ export async function vend(reference) {
       await db().run('UPDATE meters SET debt_kobo = GREATEST(0, debt_kobo - ?) WHERE meter_id = ?', p.debt_kobo, p.meter_id);
     }
     await applyServicePayment(p);
+    await applyOwnerSharePayment(p);
   });
 
   // The common-area levy becomes power on the common meter straight away.
@@ -334,13 +336,21 @@ export async function vend(reference) {
 
   const units = `${minted.units.toFixed(2)} kWh`;
   if (meter?.kind === 'common') {
-    // Power bought for a common meter: tell whoever bought it, not a tenant.
-    const who = p.fm_id ? { recipientType: 'fm', recipientId: p.fm_id } : { recipientType: 'landlord', recipientId: p.landlord_id };
-    await notify({
-      ...who, kind: 'vended',
-      title: delivery === 'manual' ? 'Common meter token ready' : 'Common meter units on the way',
-      body: `${units} for ${meter.common_label || `meter ${p.meter_id}`}${delivery === 'ota_queued' ? ' is being sent to the meter.' : `. Enter ${formatToken(minted.token)} on the meter.`}`,
+    // Power bought for a common meter: the token goes to its facility manager (or,
+    // with none, the property's owners), and the buyer hears it went through.
+    const buyer = p.payer_landlord_id ? (await db().get('SELECT full_name FROM landlords WHERE id = ?', p.payer_landlord_id))?.full_name : null;
+    await notifyCommonToken(meter, {
+      units: minted.units, token: minted.token, delivery,
+      why: buyer ? `paid by ${buyer} (owner's share)` : p.fm_id ? 'bought by the facility manager' : 'bought by the owner',
     });
+    const buyerId = p.payer_landlord_id ?? (p.fm_id ? null : p.landlord_id);
+    if (buyerId && meter.facility_manager_id) {
+      await notify({
+        recipientType: 'landlord', recipientId: buyerId, kind: 'vended',
+        title: 'Common meter units bought',
+        body: `${units} for ${meter.common_label || `meter ${p.meter_id}`}. The token was sent to the facility manager.`,
+      });
+    }
     return getPurchase(reference);
   }
   await notify({

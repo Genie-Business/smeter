@@ -9,7 +9,7 @@ import { db, now } from '../db.js';
 import { refreshGeni } from '../geni/index.js';
 import { payments } from '../providers/payments.js';
 import { syncAll } from './meter-sync.js';
-import { accrueAllFmCharges, retryPendingCommonVends } from './facility.js';
+import { accrueAllFmCharges, accrueAllOwnerShares, retryPendingCommonVends } from './facility.js';
 import { accrueAll } from './service-charge.js';
 import { paymentParams } from './settings.js';
 import { settlePayment, vend } from './vending.js';
@@ -65,6 +65,7 @@ export async function sweepOnce() {
   await accrueAll();
   await syncAll();
   await accrueAllFmCharges();
+  await accrueAllOwnerShares();
   await retryPendingCommonVends();
 }
 

@@ -9,7 +9,8 @@ import { requireFm } from '../auth/middleware.js';
 import { consumeOtp, issueOtp, otpEcho } from '../auth/otp.js';
 import { codeEmail, maskEmail, sendEmail } from '../providers/email.js';
 import { payments } from '../providers/payments.js';
-import { commonDto, planSchema, proposePlan } from '../services/facility.js';
+import { commonDto, planSchema, proposePlan, storePlan } from '../services/facility.js';
+import { getProperty, isShared, proposeChange } from '../services/properties.js';
 import { refreshMeter } from '../services/meter-sync.js';
 import { listNotifications, markAllRead, notify, unreadCount } from '../services/notifications.js';
 import { issueServiceToken, listServiceTokens } from '../services/service-tokens.js';
@@ -19,7 +20,7 @@ import { badRequest, notFound, upstream } from '../util/errors.js';
 import { nairaToKobo, parse } from '../util/http.js';
 import { channelField } from './tenant.js';
 import { namesMatch, quoteDto } from './landlord.js';
-import { fmDto } from './owner-facility.js';
+import { fmDto, pendingFmPlan, planSummary } from './owner-facility.js';
 import { sourcesDto } from './dto.js';
 
 export const fmRoutes = Router();
@@ -40,8 +41,12 @@ const fmMeterDto = (m) => ({
   ...sourcesDto(m),
 });
 
+/** Meters an FM works on: the owner's, plus every flat in the FM's property (whoever owns it). */
+const SCOPE = "(landlord_id = ? OR (property_id IS NOT NULL AND property_id = ?)) AND status != 'removed'";
+const scopeArgs = (req) => [req.landlord.id, req.fm.property_id ?? -1];
+
 async function accountMeter(req, meterId) {
-  const m = await db().get("SELECT * FROM meters WHERE meter_id = ? AND landlord_id = ? AND status != 'removed'", String(meterId), req.landlord.id);
+  const m = await db().get(`SELECT * FROM meters WHERE meter_id = ? AND ${SCOPE}`, String(meterId), ...scopeArgs(req));
   if (!m) throw notFound('Meter not found');
   return m;
 }
@@ -60,7 +65,7 @@ fmRoutes.get('/me', (req, res) => {
 });
 
 fmRoutes.get('/meters', async (req, res) => {
-  const rows = await db().all("SELECT * FROM meters WHERE landlord_id = ? AND status != 'removed' ORDER BY kind, id", req.landlord.id);
+  const rows = await db().all(`SELECT * FROM meters WHERE ${SCOPE} ORDER BY kind, id`, ...scopeArgs(req));
   res.json({ meters: rows.map((m) => ({ ...fmMeterDto(m), isMine: m.kind === 'common' && m.facility_manager_id === req.fm.id })) });
 });
 
@@ -92,7 +97,7 @@ fmRoutes.post('/meters/:meterId/tamper-token', async (req, res) => {
 });
 
 fmRoutes.get('/tamper-tokens', async (req, res) => {
-  const ids = (await db().all("SELECT meter_id FROM meters WHERE landlord_id = ? AND status != 'removed'", req.landlord.id)).map((r) => r.meter_id);
+  const ids = (await db().all(`SELECT meter_id FROM meters WHERE ${SCOPE}`, ...scopeArgs(req))).map((r) => r.meter_id);
   res.json({ data: await listServiceTokens({ meterIds: ids, kind: 'clear_tamper' }) });
 });
 
@@ -118,10 +123,24 @@ fmRoutes.get('/common-meters/:meterId', async (req, res) => {
   res.json({ meter: { ...fmMeterDto(m), common: await commonDto(m) }, live, purchases: purchases.map((p) => purchaseDto(p)) });
 });
 
-// Propose how the common meter is paid for; the owner approves it.
+// Propose how the common meter is paid for: the owner approves it, or in a property
+// with several owners, owners holding a majority of the flats.
 fmRoutes.post('/common-meters/:meterId/plan', async (req, res) => {
   const m = await myCommon(req, req.params.meterId);
-  await proposePlan(m, parse(planSchema, req.body), req.fm);
+  const plan = parse(planSchema, req.body);
+  if (await isShared(m.property_id)) {
+    const property = await getProperty(m.property_id);
+    // A new proposal replaces the FM's earlier one for this meter.
+    const old = await pendingFmPlan(m);
+    if (old) await db().run("UPDATE property_changes SET status = 'rejected', decided_at = ? WHERE id = ?", now(), old.id);
+    await db().run('UPDATE meters SET common_plan_proposed = ?, common_plan_proposed_at = ? WHERE id = ?', storePlan(plan), now(), m.id);
+    await proposeChange({
+      property, action: 'set_plan', payload: { meterId: m.meter_id, plan, fromFm: true },
+      summary: `${planSummary(m, plan)} (proposed by ${req.fm.full_name})`, proposedBy: { type: 'fm', id: req.fm.id },
+    });
+  } else {
+    await proposePlan(m, plan, req.fm);
+  }
   res.json({ meter: { ...fmMeterDto(m), common: await commonDto(await db().get('SELECT * FROM meters WHERE id = ?', m.id)) } });
 });
 

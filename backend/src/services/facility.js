@@ -18,6 +18,7 @@ import { geni } from '../geni/index.js';
 import { koboToNaira, nairaToKobo } from '../util/http.js';
 import { badRequest } from '../util/errors.js';
 import { notify } from './notifications.js';
+import { accrueOwnerShares, dueFor, ownerShares } from './properties.js';
 
 export const PLAN_TYPES = ['levy', 'owner', 'fm_charge', 'mixed'];
 
@@ -34,6 +35,8 @@ export const planSchema = z.object({
   levyPerKwh: z.coerce.number().min(0).max(1000).optional(),           // naira per kWh (levy, mixed)
   fmMonthlyCharge: z.coerce.number().min(0).max(1_000_000).optional(),  // naira per flat per month (fm_charge)
   thresholdPercent: z.coerce.number().min(0).max(100).optional(),      // occupancy (mixed)
+  // Several owners: the common meter's monthly power, split between them by flats (owner, mixed).
+  ownerMonthly: z.coerce.number().min(0).max(100_000_000).optional(),
 }).superRefine((p, ctx) => {
   if ((p.type === 'levy' || p.type === 'mixed') && !(p.levyPerKwh > 0)) {
     ctx.addIssue({ code: 'custom', path: ['levyPerKwh'], message: 'Set the levy per kWh' });
@@ -53,10 +56,11 @@ export function storePlan(p) {
     levyPerKwhKobo: p.type === 'levy' || p.type === 'mixed' ? nairaToKobo(p.levyPerKwh) : 0,
     fmMonthlyKobo: p.type === 'fm_charge' ? nairaToKobo(p.fmMonthlyCharge) : 0,
     thresholdPercent: p.type === 'mixed' ? p.thresholdPercent : null,
+    ownerMonthlyKobo: (p.type === 'owner' || p.type === 'mixed') && p.ownerMonthly > 0 ? nairaToKobo(p.ownerMonthly) : 0,
   });
 }
 
-const readPlan = (json) => {
+export const readPlan = (json) => {
   try {
     return json ? JSON.parse(json) : null;
   } catch {
@@ -71,8 +75,40 @@ export const planDto = (plan) => (plan
       levyPerKwh: koboToNaira(plan.levyPerKwhKobo ?? 0),
       fmMonthlyCharge: koboToNaira(plan.fmMonthlyKobo ?? 0),
       thresholdPercent: plan.thresholdPercent ?? null,
+      ownerMonthly: koboToNaira(plan.ownerMonthlyKobo ?? 0),
     }
   : null);
+
+/** Whether the owners pay for this common meter right now (owner plan, or mixed below its level). */
+export async function ownersPay(common) {
+  const plan = readPlan(common?.common_plan);
+  if (plan?.type === 'owner') return true;
+  if (plan?.type === 'mixed') return (await occupancy(common.id)).percent < (plan.thresholdPercent ?? 0);
+  return false;
+}
+
+/**
+ * Who receives a common meter's tokens: its facility manager, or (with none) the
+ * property's owners, or the meter's owner.
+ */
+export async function notifyCommonToken(common, { units, token, delivery, why }) {
+  const label = common.common_label || `meter ${common.meter_id}`;
+  const shown = String(token ?? '').replace(/(\d{4})(?=\d)/g, '$1-');
+  const msg = {
+    kind: 'vended',
+    title: delivery === 'manual' ? `Token for ${label}` : `Units on the way to ${label}`,
+    body: `${Number(units).toFixed(2)} kWh${why ? ` ${why}` : ''}. ${delivery === 'ota_queued' ? `It is being sent to the meter; if it doesn't load, enter ${shown}.` : `Enter ${shown} on the meter.`}`,
+  };
+  const fm = common.facility_manager_id
+    ? await db().get("SELECT id FROM facility_managers WHERE id = ? AND status != 'removed'", common.facility_manager_id)
+    : null;
+  if (fm) return notify({ recipientType: 'fm', recipientId: fm.id, ...msg });
+  const owners = common.property_id
+    ? await db().all("SELECT landlord_id FROM property_owners WHERE property_id = ? AND status = 'active'", common.property_id)
+    : [];
+  const ids = owners.length ? owners.map((o) => o.landlord_id) : [common.landlord_id];
+  for (const id of ids) await notify({ recipientType: 'landlord', recipientId: id, ...msg });
+}
 
 // ---- Served meters and occupancy -------------------------------------------------
 
@@ -162,6 +198,10 @@ export async function retryCommonVend(row) {
        failure_reason = NULL, vended_at = ? WHERE id = ? AND status = 'pending'`,
     minted.token, minted.units, minted.receiptId, delivery, taskId, now(), row.id,
   );
+  if (common) {
+    await notifyCommonToken(common, { units: minted.units, token: minted.token, delivery, why: 'from a tenant’s common-areas levy' })
+      .catch((err) => console.error('[facility] levy token notice failed', err.message));
+  }
   return db().get('SELECT * FROM common_vends WHERE id = ?', row.id);
 }
 
@@ -233,6 +273,16 @@ export async function accrueAllFmCharges() {
   for (const m of rows) await accrueFmCharge(m);
 }
 
+/** Sweeper: bill owners their monthly shares of common meters in shared properties. */
+export async function accrueAllOwnerShares() {
+  const rows = await db().all(
+    `SELECT * FROM meters WHERE kind = 'common' AND status != 'removed' AND property_id IS NOT NULL
+       AND common_plan LIKE '%ownerMonthlyKobo%' AND (owner_billed_until IS NULL OR owner_billed_until <= ?) LIMIT 100`,
+    new Date().toISOString(),
+  );
+  for (const c of rows) await accrueOwnerShares(c, ownersPay);
+}
+
 /** A paid FM charge: clear what it covered and tell the tenant and the FM. */
 export async function applyFmChargePayment(p) {
   await db().run('UPDATE meters SET fm_due_kobo = GREATEST(0, fm_due_kobo - ?) WHERE meter_id = ?', p.amount_kobo, p.meter_id);
@@ -299,7 +349,7 @@ export async function decideProposal(common, approve) {
 
 /** Everything about a common meter for the owner's and FM's screens. */
 export async function commonDto(common) {
-  const [served, occ, fm, vends] = await Promise.all([
+  const [served, occ, fm, vends, property] = await Promise.all([
     servedMeters(common.id),
     occupancy(common.id),
     common.facility_manager_id ? db().get('SELECT id, full_name FROM facility_managers WHERE id = ?', common.facility_manager_id) : null,
@@ -308,6 +358,7 @@ export async function commonDto(common) {
        WHERE common_meter_id = ? AND status = 'vended' AND vended_at >= ?`,
       common.meter_id, new Date(Date.now() - 30 * 86400000).toISOString(),
     ),
+    common.property_id ? db().get('SELECT id, name FROM properties WHERE id = ?', common.property_id) : null,
   ]);
   const plan = readPlan(common.common_plan);
   const levyActive = plan?.type === 'levy' || (plan?.type === 'mixed' && occ.percent >= (plan.thresholdPercent ?? 0));
@@ -322,6 +373,14 @@ export async function commonDto(common) {
     // Which way the common meter is being paid for right now.
     paidBy: !plan ? 'not set' : plan.type === 'fm_charge' ? 'facility manager' : plan.type === 'owner' || !levyActive ? 'owner' : 'tenants (levy)',
     last30Days: { levyTopUps: Number(vends.n), amount: koboToNaira(vends.kobo), units: Math.round(Number(vends.units) * 100) / 100 },
+    property: property ? { id: property.id, name: property.name } : null,
+    // Several owners paying a monthly amount: each one's share and what they still owe.
+    ownerShares: property && plan?.ownerMonthlyKobo > 0
+      ? await Promise.all((await ownerShares(common, plan.ownerMonthlyKobo)).map(async (x) => {
+          const l = await db().get('SELECT full_name FROM landlords WHERE id = ?', x.landlordId);
+          return { landlordId: x.landlordId, owner: l?.full_name ?? '', flats: x.flats, monthly: koboToNaira(x.kobo), due: koboToNaira(await dueFor(common.id, x.landlordId)) };
+        }))
+      : [],
   };
 }
 
@@ -343,15 +402,21 @@ export async function tenantFacility(meter) {
 /** Replace the tenant meters a common meter serves (they must be the owner's tenant meters). */
 export async function setServedMeters(common, meterIds) {
   const ids = [...new Set(meterIds.map(String))];
+  // In a property the common meter can serve any owner's flats there; otherwise the owner's own.
+  const scope = common.property_id ? 'property_id = ?' : 'landlord_id = ?';
   const rows = ids.length
     ? await db().all(
-        `SELECT id, meter_id FROM meters WHERE landlord_id = ? AND kind = 'tenant' AND status != 'removed'
+        `SELECT id, meter_id FROM meters WHERE ${scope} AND kind = 'tenant' AND status != 'removed'
          AND meter_id IN (${ids.map(() => '?').join(',')})`,
-        common.landlord_id, ...ids,
+        common.property_id ?? common.landlord_id, ...ids,
       )
     : [];
   const unknown = ids.filter((id) => !rows.some((r) => r.meter_id === id));
-  if (unknown.length) throw badRequest(`These aren't your tenant meters: ${unknown.join(', ')}`);
+  if (unknown.length) {
+    throw badRequest(common.property_id
+      ? `These flats aren't in this property: ${unknown.join(', ')}`
+      : `These aren't your tenant meters: ${unknown.join(', ')}`);
+  }
   await tx(async () => {
     await db().run('DELETE FROM common_served WHERE common_meter_id = ?', common.id);
     for (const r of rows) {
