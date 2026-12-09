@@ -15,6 +15,7 @@ import { badRequest, conflict, notFound, upstream } from '../util/errors.js';
 import { koboToNaira } from '../util/http.js';
 import { notify } from './notifications.js';
 import { notifyOwnerOfPayment } from './owner-payments.js';
+import { commonPayee, levyPayee } from './properties.js';
 import { accrueFmCharge, applyFmChargePayment, fmChargeFor, levyFor, notifyCommonToken, vendCommonShare } from './facility.js';
 import { applyOwnerSharePayment } from './properties.js';
 import { grossUp, quote } from './pricing.js';
@@ -149,9 +150,16 @@ export async function createPurchase({ meter, landlord, amountKobo, initiatedBy,
   if (meter.status !== 'active' && initiatedBy === 'tenant') throw badRequest('This meter is not active yet');
   // Never take real money for tokens from the simulated head-end.
   await requireLiveHeadEnd();
+  // A common meter in a property settles to the account its main owner chose.
+  const payee = await commonPayee(meter);
+  if (payee && !payee.ref) {
+    throw conflict(payee.type === 'fm'
+      ? `${payee.name} (facility manager) receives this property's common-meter money but hasn't added a payout account yet.`
+      : 'The account that receives this property’s common-meter money isn’t set up yet. Ask the main owner to finish it.');
+  }
   // The power money settles to the owner's payout account; without one it would
   // all land in the company account.
-  if (!landlord.settlement_ref) {
+  if (!payee && !landlord.settlement_ref) {
     throw conflict(initiatedBy === 'landlord'
       ? 'Add and verify your payout bank account before buying units.'
       : initiatedBy === 'fm'
@@ -165,16 +173,23 @@ export async function createPurchase({ meter, landlord, amountKobo, initiatedBy,
   const q = await quoteFor(meter, landlord, amountKobo, params, { initiatedBy, source });
   const common = q.commonLevyKobo > 0 ? (await levyFor(meter)).common : null;
   const reference = newReference();
+  const settleRef = payee ? payee.ref : landlord.settlement_ref;
+  // The levy goes to the property's chosen account when its main owner said so.
+  const levyTo = common ? await levyPayee(common) : null;
+  const levyKobo = levyTo && levyTo.ref !== settleRef ? Math.min(q.commonLevyKobo, q.landlordNetKobo) : 0;
 
   await db().run(
     `INSERT INTO purchases (reference, meter_id, landlord_id, initiated_by, amount_kobo, debt_kobo, energy_kobo,
        fee_kobo, fee_bearer, total_kobo, landlord_net_kobo, unit_price_kobo, base_cost_kobo, provider,
-       service_kobo, service_owner_kobo, service_days, source, common_levy_kobo, common_meter_id, fm_id, payer_landlord_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       service_kobo, service_owner_kobo, service_days, source, common_levy_kobo, common_meter_id, fm_id, payer_landlord_id,
+       settled_to, levy_settled_to)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     reference, meter.meter_id, landlord.id, initiatedBy, q.amountKobo, q.debtKobo, q.energyKobo,
-    q.feeKobo, q.feeBearer, q.totalKobo, q.landlordNetKobo, sourcePrice(meter, landlord, source), q.baseKobo, payments().name,
+    // landlord_net is what the flat's owner gets: less the levy when it goes elsewhere.
+    q.feeKobo, q.feeBearer, q.totalKobo, q.landlordNetKobo - levyKobo, sourcePrice(meter, landlord, source), q.baseKobo, payments().name,
     q.serviceKobo, q.serviceOwnerKobo, q.serviceDays, source,
     common ? q.commonLevyKobo : 0, common?.meter_id ?? null, fm?.id ?? null, payer?.id ?? null,
+    payee?.label ?? null, levyKobo > 0 ? levyTo.label : null,
   );
 
   const init = await startCheckout(reference, {
@@ -184,11 +199,12 @@ export async function createPurchase({ meter, landlord, amountKobo, initiatedBy,
     callbackUrl: `${config.publicUrl}/pay/return?reference=${encodeURIComponent(reference)}`,
     channels: channel ? [channel] : params.channels,
     metadata: { meterId: meter.meter_id, landlordId: landlord.id, units: q.units },
-    split: landlord.settlement_ref
+    split: settleRef
       ? {
-          subaccount: landlord.settlement_ref,
+          subaccount: settleRef,
           platformShareKobo: q.platformShareKobo,
           bearer: q.feeBearer === 'landlord' ? 'subaccount' : 'account',
+          ...(levyKobo > 0 ? { levy: { subaccount: levyTo.ref, kobo: levyKobo } } : {}),
         }
       : undefined,
   });

@@ -206,6 +206,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/landlord/properties/:id',
         builder: (_, state) => PropertyScreen(id: int.parse(state.pathParameters['id']!)),
       ),
+      GoRoute(
+        path: '/landlord/properties/:id/money',
+        builder: (_, state) => PropertyMoneyScreen(id: int.parse(state.pathParameters['id']!)),
+      ),
       GoRoute(path: '/landlord/common/add', builder: (_, _) => const AddCommonMeterScreen()),
       GoRoute(
         path: '/landlord/common/:meterId',

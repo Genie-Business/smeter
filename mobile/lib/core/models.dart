@@ -210,6 +210,7 @@ class CommonInfo {
       levyUnits = _d((j['last30Days'] as Map?)?['units']) ?? 0,
       propertyId = (j['property'] as Map?)?['id'] as int?,
       propertyName = (j['property'] as Map?)?['name'] as String?,
+      payeeLabel = (j['payee'] as Map?)?['label'] as String?,
       ownerShares = [
         for (final x in (j['ownerShares'] as List? ?? const []))
           (owner: (x as Map)['owner'] as String? ?? '', flats: (x['flats'] as num? ?? 0).toInt(), monthly: _d(x['monthly']) ?? 0, due: _d(x['due']) ?? 0),
@@ -236,6 +237,9 @@ class CommonInfo {
   /// The property (several owners) this common meter belongs to, if any.
   final int? propertyId;
   final String? propertyName;
+
+  /// Who receives this common meter's money (a property's main owner chooses it).
+  final String? payeeLabel;
 
   /// Each owner's monthly share and what they still owe (owner-pays split by flats).
   final List<({String owner, int flats, double monthly, double due})> ownerShares;

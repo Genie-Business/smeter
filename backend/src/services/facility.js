@@ -18,7 +18,7 @@ import { geni } from '../geni/index.js';
 import { koboToNaira, nairaToKobo } from '../util/http.js';
 import { badRequest } from '../util/errors.js';
 import { notify } from './notifications.js';
-import { accrueOwnerShares, dueFor, ownerShares } from './properties.js';
+import { accrueOwnerShares, dueFor, ownerShares, payeeDto } from './properties.js';
 
 export const PLAN_TYPES = ['levy', 'owner', 'fm_charge', 'mixed'];
 
@@ -358,7 +358,7 @@ export async function commonDto(common) {
        WHERE common_meter_id = ? AND status = 'vended' AND vended_at >= ?`,
       common.meter_id, new Date(Date.now() - 30 * 86400000).toISOString(),
     ),
-    common.property_id ? db().get('SELECT id, name FROM properties WHERE id = ?', common.property_id) : null,
+    common.property_id ? db().get('SELECT * FROM properties WHERE id = ?', common.property_id) : null,
   ]);
   const plan = readPlan(common.common_plan);
   const levyActive = plan?.type === 'levy' || (plan?.type === 'mixed' && occ.percent >= (plan.thresholdPercent ?? 0));
@@ -374,6 +374,8 @@ export async function commonDto(common) {
     paidBy: !plan ? 'not set' : plan.type === 'fm_charge' ? 'facility manager' : plan.type === 'owner' || !levyActive ? 'owner' : 'tenants (levy)',
     last30Days: { levyTopUps: Number(vends.n), amount: koboToNaira(vends.kobo), units: Math.round(Number(vends.units) * 100) / 100 },
     property: property ? { id: property.id, name: property.name } : null,
+    // A property's common meter belongs to all its owners; its money goes where the main owner chose.
+    payee: property ? await payeeDto(property) : null,
     // Several owners paying a monthly amount: each one's share and what they still owe.
     ownerShares: property && plan?.ownerMonthlyKobo > 0
       ? await Promise.all((await ownerShares(common, plan.ownerMonthlyKobo)).map(async (x) => {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,6 +36,29 @@ class PropertyOwner {
   final int flats;
 }
 
+/// Where a property's common-meter money goes. The main owner chooses it alone.
+class PropertyPayee {
+  PropertyPayee.fromJson(Map<String, dynamic> j)
+    : type = j['type'] as String? ?? 'main_owner',
+      fmId = j['fmId'] as int?,
+      label = j['label'] as String? ?? '',
+      ready = j['ready'] as bool? ?? false,
+      levyToPayee = j['levyTo'] == 'payee',
+      otherAccount = j['otherAccount'] == null
+          ? null
+          : '${(j['otherAccount'] as Map)['accountName']} (${j['otherAccount']['bankName']} ••••${j['otherAccount']['last4']})';
+
+  /// main_owner | fm | other
+  final String type;
+  final int? fmId;
+  final String label;
+  final bool ready;
+  final bool levyToPayee;
+
+  /// A confirmed other bank account, if the main owner has added one.
+  final String? otherAccount;
+}
+
 class Property {
   Property.fromJson(Map<String, dynamic> j)
     : id = j['id'] as int,
@@ -43,6 +67,7 @@ class Property {
       isManager = j['isManager'] as bool? ?? false,
       flats = (j['flats'] as num? ?? 0).toInt(),
       awaitingMyVote = (j['awaitingMyVote'] as num? ?? 0).toInt(),
+      payee = j['payee'] == null ? null : PropertyPayee.fromJson(_m(j['payee'])),
       owners = [for (final o in (j['owners'] as List? ?? const [])) PropertyOwner.fromJson(_m(o))];
 
   final int id;
@@ -51,6 +76,7 @@ class Property {
   final bool isManager;
   final int flats;
   final int awaitingMyVote;
+  final PropertyPayee? payee;
   final List<PropertyOwner> owners;
   int get activeOwners => owners.where((o) => o.status == 'active').length;
 }
@@ -174,6 +200,24 @@ class PropertiesRepository {
 
   Future<void> vote(int id, int changeId, bool approve) =>
       _api.post('/v1/landlord/properties/$id/changes/$changeId/vote', {'approve': approve});
+
+  Future<void> setPayee(int id, {String? payee, int? fmId, bool? levyToPayee}) => _api.put('/v1/landlord/properties/$id/payee', {
+    'payee': ?payee,
+    'fmId': ?fmId,
+    if (levyToPayee != null) 'levyTo': levyToPayee ? 'payee' : 'flat_owner',
+  });
+
+  /// Checks the account's name and emails the main owner a code to confirm it.
+  Future<({String accountName, String sentTo, String? devCode})> requestPayeeBank(int id, Bank bank, String accountNumber) async {
+    final r = await _api.post('/v1/landlord/properties/$id/payee/bank/request', {
+      'bankCode': bank.code,
+      'bankName': bank.name,
+      'accountNumber': accountNumber,
+    });
+    return (accountName: r['accountName'] as String, sentTo: r['sentTo'] as String, devCode: r['devCode'] as String?);
+  }
+
+  Future<void> confirmPayeeBank(int id, String code) => _api.post('/v1/landlord/properties/$id/payee/bank/confirm', {'code': code});
 
   Future<Checkout> payShare(int id, String meterId) async =>
       Checkout.fromJson(await _api.post('/v1/landlord/properties/$id/common-meters/$meterId/share', <String, dynamic>{}));
@@ -317,8 +361,11 @@ class PropertiesScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.md),
             child: Text(
               'A property brings together flats owned by different people. Each owner keeps their own flats, prices, '
-              'tenants and payouts. The property manager looks after the common meters and facility manager, and '
-              'changes need approval from owners of more than half the flats.',
+              'tenants and payouts, and the common meters belong to all of them.\n\n'
+              'The main owner invites the other owners, proposes changes to the shared parts (common meters, the '
+              'facility manager, how the common meters are paid for), and decides where common-meter money goes. '
+              'Changes need approval from owners of more than half the flats.\n\n'
+              'A facility manager is not an owner: the owners hire one to run the building day to day.',
               style: SmeterText.small(color: SmeterColors.inkSoft),
             ),
           ),
@@ -362,7 +409,7 @@ class PropertiesScreen extends ConsumerWidget {
                       Text('${p.activeOwners} owner${p.activeOwners == 1 ? '' : 's'} · ${p.flats} flat${p.flats == 1 ? '' : 's'}', style: SmeterText.caption()),
                       const SizedBox(height: Space.xs),
                       Wrap(spacing: 6, runSpacing: 6, children: [
-                        if (p.isManager) const Pill('You manage it', tone: Tone.brand),
+                        if (p.isManager) const Pill('You’re the main owner', tone: Tone.brand),
                         if (p.awaitingMyVote > 0) Pill('${p.awaitingMyVote} to vote on', tone: Tone.warn),
                       ]),
                     ]),
@@ -411,7 +458,7 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('New property', style: SmeterText.title2()),
       const SizedBox(height: Space.xs),
-      Text('You’ll be its manager. Invite the other flat owners next.', style: SmeterText.small()),
+      Text('You’ll be its main owner. Invite the other flat owners next.', style: SmeterText.small()),
       const SizedBox(height: Space.md),
       TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name', hintText: 'Palm Court Estate')),
       const SizedBox(height: Space.md),
@@ -502,7 +549,7 @@ class PropertyScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.lg),
                 child: Text(
-                  p.isManager ? 'Add one from Meters › Add meter › A common meter, and choose this property.' : 'None yet. The property manager adds them.',
+                  p.isManager ? 'Add one from Meters › Add meter › A common meter, and choose this property.' : 'None yet. The main owner proposes them.',
                   style: SmeterText.small(),
                 ),
               ),
@@ -536,6 +583,14 @@ class PropertyScreen extends ConsumerWidget {
                 ),
             ],
 
+            if (p.payee != null) ...[
+              const SectionHeader('Common-meter money'),
+              _PayeeCard(
+                payee: p.payee!,
+                onChange: p.isManager ? () => context.push('/landlord/properties/$id/money') : null,
+              ),
+            ],
+
             const SectionHeader('Owners'),
             AppCard(
               padding: const EdgeInsets.symmetric(vertical: Space.xs),
@@ -547,7 +602,7 @@ class PropertyScreen extends ConsumerWidget {
                       child: Icon(o.isManager ? Icons.star_rounded : Icons.person_outline_rounded, color: SmeterColors.primary),
                     ),
                     title: Text('${o.name ?? o.email}${o.isMe ? ' (you)' : ''}', style: SmeterText.bodyStrong()),
-                    subtitle: Text(o.status == 'invited' ? 'Invite sent to ${o.email}' : '${o.isManager ? 'Manager · ' : ''}${o.flats} flat${o.flats == 1 ? '' : 's'}'),
+                    subtitle: Text(o.status == 'invited' ? 'Invite sent to ${o.email}' : '${o.isManager ? 'Main owner · ' : ''}${o.flats} flat${o.flats == 1 ? '' : 's'}'),
                     trailing: p.isManager && !o.isManager
                         ? IconButton(
                             tooltip: o.status == 'invited' ? 'Cancel invite' : 'Remove owner',
@@ -702,6 +757,273 @@ class _ChangeCard extends StatelessWidget {
           ],
         ]),
       ),
+    );
+  }
+}
+
+
+// ---- Where common-meter money goes ------------------------------------------------------
+
+class _PayeeCard extends StatelessWidget {
+  const _PayeeCard({required this.payee, this.onChange});
+
+  final PropertyPayee payee;
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    onTap: onChange,
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.account_balance_outlined, color: SmeterColors.primary),
+        const SizedBox(width: Space.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Paid to ${payee.label}', style: SmeterText.bodyStrong()),
+            const SizedBox(height: 2),
+            Text(
+              'Owners’ shares and common-meter top-ups. '
+              '${payee.levyToPayee ? 'The tenants’ common-areas levy goes here too.' : 'The tenants’ common-areas levy stays with each flat’s owner.'}',
+              style: SmeterText.caption(),
+            ),
+          ]),
+        ),
+        if (onChange != null) const Icon(Icons.chevron_right_rounded, color: SmeterColors.muted),
+      ]),
+      if (!payee.ready) ...[
+        const SizedBox(height: Space.sm),
+        Text(
+          payee.type == 'fm'
+              ? 'The facility manager hasn’t added a payout account yet, so common-meter payments can’t be taken.'
+              : 'This account isn’t set up yet, so common-meter payments can’t be taken.',
+          style: SmeterText.caption(color: SmeterColors.danger),
+        ),
+      ],
+    ]),
+  );
+}
+
+/// The main owner picks where common-meter money goes, and whether the levy goes there too.
+class PropertyMoneyScreen extends ConsumerStatefulWidget {
+  const PropertyMoneyScreen({super.key, required this.id});
+  final int id;
+
+  @override
+  ConsumerState<PropertyMoneyScreen> createState() => _PropertyMoneyScreenState();
+}
+
+class _PropertyMoneyScreenState extends ConsumerState<PropertyMoneyScreen> {
+  String? _payee; // main_owner | fm:<id> | other
+  bool? _levyToPayee;
+
+  String _current(PropertyPayee p) => p.type == 'fm' ? 'fm:${p.fmId}' : p.type;
+
+  Future<void> _save(PropertyPayee current) async {
+    final choice = _payee ?? _current(current);
+    final isFm = choice.startsWith('fm:');
+    await ref.read(propertiesRepositoryProvider).setPayee(
+      widget.id,
+      payee: isFm ? 'fm' : choice,
+      fmId: isFm ? int.parse(choice.substring(3)) : null,
+      levyToPayee: _levyToPayee ?? current.levyToPayee,
+    );
+    ref.invalidate(propertyDetailProvider(widget.id));
+    if (!mounted) return;
+    showInfo(context, 'Saved. The other owners have been told.');
+    context.pop();
+  }
+
+  Future<void> _addAccount() async {
+    final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _PayeeBankScreen(id: widget.id)));
+    if (ok == true) {
+      ref.invalidate(propertyDetailProvider(widget.id));
+      setState(() => _payee = 'other');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = ref.watch(propertyDetailProvider(widget.id));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Common-meter money')),
+      body: AsyncBody<PropertyDetail>(
+        value: value,
+        skeleton: const SkeletonList(hero: false),
+        onRefresh: () => ref.refresh(propertyDetailProvider(widget.id).future),
+        data: (d) {
+          final current = d.property.payee!;
+          final choice = _payee ?? _current(current);
+          final levy = _levyToPayee ?? current.levyToPayee;
+          Widget option(String v, String title, String sub, {bool enabled = true}) => RadioListTile<String>(
+            value: v,
+            enabled: enabled,
+            title: Text(title, style: SmeterText.bodyStrong()),
+            subtitle: Text(sub),
+          );
+          return ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+              child: Text(
+                'The common meters belong to all the owners. As the main owner, you decide which account receives the '
+                'money paid for their power: each owner’s monthly share and any top-up. Whoever receives it pays for '
+                'the common areas’ supply. You can change it at any time; the other owners are told.',
+                style: SmeterText.small(color: SmeterColors.inkSoft),
+              ),
+            ),
+            const SectionHeader('Paid to'),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: Space.xs),
+              child: RadioGroup<String>(
+                groupValue: choice,
+                onChanged: (x) => setState(() => _payee = x),
+                child: Column(children: [
+                option('main_owner', 'My payout account', 'Your own bank account on smeter'),
+                for (final f in d.facilityManagers)
+                  option(
+                    'fm:${f.id}',
+                    '${f.fullName} (facility manager)',
+                    f.hasPayout ? '${f.payoutBank} ••••${f.payoutEnding}' : 'Can’t choose yet: no payout account added in their app',
+                    enabled: f.hasPayout && f.status == 'active',
+                  ),
+                if (current.otherAccount != null) option('other', 'Another account', current.otherAccount!),
+                ListTile(
+                  leading: const Icon(Icons.add_rounded, color: SmeterColors.primary),
+                  title: Text(
+                    current.otherAccount == null ? 'Another bank account' : 'Use a different bank account',
+                    style: SmeterText.bodyStrong(color: SmeterColors.primary),
+                  ),
+                  subtitle: const Text('For example a caretaker or the residents’ association'),
+                  onTap: _addAccount,
+                ),
+                ]),
+              ),
+            ),
+            const SectionHeader('Tenants’ common-areas levy'),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: Space.xs),
+              child: RadioGroup<bool>(
+                groupValue: levy,
+                onChanged: (v) => setState(() => _levyToPayee = v),
+                child: Column(children: [
+                RadioListTile<bool>(
+                  value: false,
+                  title: Text('Each flat’s owner keeps it', style: SmeterText.bodyStrong()),
+                  subtitle: const Text('It’s paid with the power money for that flat'),
+                ),
+                RadioListTile<bool>(
+                  value: true,
+                  title: Text('Goes to the account above', style: SmeterText.bodyStrong()),
+                  subtitle: const Text('Each tenant payment is split: power to the flat’s owner, levy to this account'),
+                ),
+                ]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(Space.lg),
+              child: BusyButton(label: 'Save', onPressed: () => _save(current)),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class _PayeeBankScreen extends ConsumerStatefulWidget {
+  const _PayeeBankScreen({required this.id});
+  final int id;
+
+  @override
+  ConsumerState<_PayeeBankScreen> createState() => _PayeeBankScreenState();
+}
+
+class _PayeeBankScreenState extends ConsumerState<_PayeeBankScreen> {
+  Bank? _bank;
+  final _account = TextEditingController();
+  final _code = TextEditingController();
+  String? _accountName;
+  String? _sentTo;
+
+  @override
+  void dispose() {
+    _account.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _request() async {
+    if (_bank == null || _account.text.length != 10) {
+      showError(context, 'Choose the bank and enter the 10-digit account number');
+      return;
+    }
+    try {
+      final r = await ref.read(propertiesRepositoryProvider).requestPayeeBank(widget.id, _bank!, _account.text);
+      if (!mounted) return;
+      setState(() {
+        _accountName = r.accountName;
+        _sentTo = r.sentTo;
+      });
+      if (r.devCode != null) _code.text = r.devCode!;
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _confirm() async {
+    try {
+      await ref.read(propertiesRepositoryProvider).confirmPayeeBank(widget.id, _code.text.trim());
+      if (!mounted) return;
+      showInfo(context, 'Common-meter money now goes to $_accountName');
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final banks = ref.watch(banksProvider);
+    final verifying = _sentTo != null;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Another bank account')),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
+        child: verifying ? BusyButton(label: 'Confirm', onPressed: _confirm) : BusyButton(label: 'Continue', onPressed: _request),
+      ),
+      body: ListView(padding: const EdgeInsets.all(Space.lg), children: [
+        if (!verifying) ...[
+          Text('The account that receives common-meter money. It can be in anyone’s name.', style: SmeterText.small()),
+          const SizedBox(height: Space.xl),
+          banks.when(
+            data: (list) => DropdownButtonFormField<Bank>(
+              initialValue: _bank,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Bank'),
+              items: [for (final b in list) DropdownMenuItem(value: b, child: Text(b.name))],
+              onChanged: (b) => setState(() => _bank = b),
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => Text('$e', style: SmeterText.small(color: SmeterColors.danger)),
+          ),
+          const SizedBox(height: Space.lg),
+          TextField(
+            controller: _account,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+            decoration: const InputDecoration(labelText: 'Account number', helperText: '10 digits'),
+          ),
+        ] else ...[
+          InfoBanner(icon: Icons.verified_rounded, tone: Tone.success, title: _accountName, text: '${_bank?.name} ••••${_account.text.substring(6)}'),
+          const SizedBox(height: Space.lg),
+          Text('Confirm it’s you', style: SmeterText.title2()),
+          const SizedBox(height: Space.xs),
+          Text('Check the name above, then enter the 6-digit code we sent to $_sentTo.', style: SmeterText.small()),
+          const SizedBox(height: Space.xl),
+          OtpField(controller: _code, onCompleted: (_) => _confirm()),
+          const SizedBox(height: Space.md),
+          Center(child: TextButton(onPressed: _request, child: const Text('Resend code'))),
+        ],
+      ]),
     );
   }
 }

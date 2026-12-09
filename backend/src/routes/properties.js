@@ -1,23 +1,27 @@
 // Properties with several owners (mounted under /v1/landlord).
 //   /properties                     mine (managed or joined) and invites waiting for me
 //   /properties/:id                 owners and flats, common meters, my shares, changes
-//   /properties/:id/owners          manager invites an owner by email
+//   /properties/:id/owners          main owner invites an owner by email
 //   /properties/invites/:id/accept  accept (or /decline) an invite sent to my email
 //   /properties/:id/flats           which of my flats are in the property
 //   /properties/:id/changes/:cid/vote
 //   /properties/:id/common-meters/:meterId/share   pay my share of the monthly amount
+//   /properties/:id/payee           main owner: where common-meter money goes (+ levy)
+//   /properties/:id/payee/bank/*    main owner: verify another bank account for it
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, now } from '../db.js';
-import { maskEmail, propertyInviteEmail, sendEmail } from '../providers/email.js';
+import { consumeOtp, issueOtp, otpEcho } from '../auth/otp.js';
+import { codeEmail, maskEmail, propertyInviteEmail, sendEmail } from '../providers/email.js';
+import { payments } from '../providers/payments.js';
 import { commonDto } from '../services/facility.js';
 import { notify } from '../services/notifications.js';
 import {
   changeDto, createProperty, dueFor, getProperty, managedProperty, memberProperty, propertyDto,
-  removeOwner, setOwnerFlats, vote,
+  activeOwners, payeeDto, propertyPayee, removeOwner, setOwnerFlats, vote,
 } from '../services/properties.js';
 import { createPurchase } from '../services/vending.js';
-import { badRequest, conflict, forbidden, notFound } from '../util/errors.js';
+import { badRequest, conflict, forbidden, notFound, upstream } from '../util/errors.js';
 import { koboToNaira, nairaToKobo, parse } from '../util/http.js';
 import { meterDto } from './dto.js';
 import { quoteDto } from './landlord.js';
@@ -200,7 +204,7 @@ propertyRoutes.post('/properties/:id/changes/:changeId/vote', async (req, res) =
 });
 
 // Pay (some of) my share of a common meter's monthly amount: it loads onto the
-// common meter at once and settles to the property manager, like any power sale there.
+// common meter at once and settles to the account the main owner chose for common-meter money.
 propertyRoutes.post('/properties/:id/common-meters/:meterId/share', async (req, res) => {
   const p = await memberProperty(req.landlord, req.params.id);
   const common = await db().get(
@@ -215,11 +219,110 @@ propertyRoutes.post('/properties/:id/common-meters/:meterId/share', async (req, 
   const due = await dueFor(common.id, req.landlord.id);
   const amountKobo = body.amount ? nairaToKobo(body.amount) : due;
   if (!(amountKobo > 0)) throw badRequest('You have nothing to pay for this common meter right now');
-  const manager = await db().get('SELECT * FROM landlords WHERE id = ?', common.landlord_id);
-  if (!manager) throw forbidden('This common meter has no manager');
+  const holder = await db().get('SELECT * FROM landlords WHERE id = ?', common.landlord_id);
+  if (!holder) throw forbidden('This common meter isn’t set up');
   const result = await createPurchase({
-    meter: common, landlord: manager, amountKobo, initiatedBy: 'landlord',
+    meter: common, landlord: holder, amountKobo, initiatedBy: 'landlord',
     email: req.landlord.email, channel: body.channel, payer: req.landlord,
   });
   res.status(201).json({ reference: result.reference, authorizationUrl: result.authorizationUrl, quote: quoteDto(result.quote) });
+});
+
+// ---- Where common-meter money goes (the main owner decides alone) ----------------------
+
+async function tellOwners(p, by, title, body) {
+  for (const o of await activeOwners(p.id)) {
+    if (o.id !== by.id) await notify({ recipientType: 'landlord', recipientId: o.id, kind: 'property', title, body });
+  }
+}
+
+propertyRoutes.put('/properties/:id/payee', async (req, res) => {
+  const p = await managedProperty(req.landlord, req.params.id);
+  const body = parse(z.object({
+    payee: z.enum(['main_owner', 'fm', 'other']).optional(),
+    fmId: z.coerce.number().int().optional(),
+    levyTo: z.enum(['flat_owner', 'payee']).optional(),
+  }), req.body);
+  const sets = {};
+  if (body.payee === 'fm') {
+    const fm = await db().get(
+      "SELECT * FROM facility_managers WHERE id = ? AND property_id = ? AND status != 'removed'",
+      body.fmId ?? -1, p.id,
+    );
+    if (!fm) throw badRequest('Choose one of this property’s facility managers');
+    if (!fm.settlement_ref) throw conflict(`${fm.full_name} hasn’t added a payout account yet. Ask them to add one in the app first.`);
+    Object.assign(sets, { payee_type: 'fm', payee_fm_id: fm.id });
+  } else if (body.payee === 'other') {
+    if (!p.payee_settlement_ref) throw badRequest('Add and confirm the other bank account first');
+    Object.assign(sets, { payee_type: 'other', payee_fm_id: null });
+  } else if (body.payee === 'main_owner') {
+    Object.assign(sets, { payee_type: 'main_owner', payee_fm_id: null });
+  }
+  if (body.levyTo) sets.levy_to = body.levyTo;
+  if (!Object.keys(sets).length) throw badRequest('Nothing to change');
+  const cols = Object.keys(sets);
+  await db().run(`UPDATE properties SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...cols.map((c) => sets[c]), p.id);
+  const fresh = await getProperty(p.id);
+  const payee = await propertyPayee(fresh);
+  const levyLine = fresh.levy_to === 'payee' ? 'The tenants’ common-areas levy goes there too.' : 'The tenants’ common-areas levy stays with each flat’s owner.';
+  await tellOwners(fresh, req.landlord, `Common-meter money at ${fresh.name}`, `${req.landlord.full_name} set it to go to ${payee.label}. ${levyLine}`);
+  if (payee.type === 'fm' && body.payee === 'fm') {
+    await notify({
+      recipientType: 'fm', recipientId: payee.fmId, kind: 'property',
+      title: 'You now receive common-meter money',
+      body: `${fresh.name}: payments for its common meters will be paid into your payout account. Use them to keep the common areas powered.`,
+    });
+  }
+  res.json({ payee: await payeeDto(fresh) });
+});
+
+const payeeBank = z.object({
+  bankCode: z.string().trim().min(2),
+  bankName: z.string().trim().min(2).max(80),
+  accountNumber: z.string().trim().regex(/^\d{10}$/, 'Account number must be 10 digits'),
+});
+
+// Another bank account (a caretaker, an estate association...): verify its name,
+// then confirm with a code sent to the main owner before money can go there.
+propertyRoutes.post('/properties/:id/payee/bank/request', async (req, res) => {
+  const p = await managedProperty(req.landlord, req.params.id);
+  const body = parse(payeeBank, req.body);
+  let accountName;
+  try {
+    const pay = payments();
+    ({ accountName } = pay.name === 'mock'
+      ? await pay.resolveAccount({ accountNumber: body.accountNumber, bankCode: body.bankCode }, `${p.name} Account`)
+      : await pay.resolveAccount({ accountNumber: body.accountNumber, bankCode: body.bankCode }));
+  } catch (err) {
+    throw badRequest(`Could not verify that account: ${err.message}`);
+  }
+  const code = await issueOtp({ purpose: 'property_payee', subject: `${req.landlord.id}:${p.id}`, payload: { ...body, accountName } });
+  await sendEmail(codeEmail({
+    to: req.landlord.email, purpose: 'common-meter account', code,
+    detail: `Use it to confirm ${accountName}, ${body.bankName} ••••${body.accountNumber.slice(-4)}, as the account for ${p.name}'s common-meter money.`,
+  }));
+  res.json({ accountName, sentTo: maskEmail(req.landlord.email), ...otpEcho(code) });
+});
+
+propertyRoutes.post('/properties/:id/payee/bank/confirm', async (req, res) => {
+  const p = await managedProperty(req.landlord, req.params.id);
+  const { code } = parse(z.object({ code: z.string().trim() }), req.body);
+  const pending = await consumeOtp({ purpose: 'property_payee', subject: `${req.landlord.id}:${p.id}`, code });
+  let settlementRef;
+  try {
+    ({ settlementRef } = await payments().createSettlementAccount({
+      businessName: `${p.name} common areas`, bankCode: pending.bankCode, accountNumber: pending.accountNumber,
+    }));
+  } catch (err) {
+    throw upstream(`Could not register the account: ${err.message}`);
+  }
+  await db().run(
+    `UPDATE properties SET payee_type = 'other', payee_fm_id = NULL, payee_bank_name = ?, payee_bank_code = ?,
+       payee_account_number = ?, payee_account_name = ?, payee_settlement_ref = ? WHERE id = ?`,
+    pending.bankName, pending.bankCode, pending.accountNumber, pending.accountName, settlementRef, p.id,
+  );
+  const fresh = await getProperty(p.id);
+  const payee = await propertyPayee(fresh);
+  await tellOwners(fresh, req.landlord, `Common-meter money at ${fresh.name}`, `${req.landlord.full_name} set it to go to ${payee.label}.`);
+  res.json({ payee: await payeeDto(fresh) });
 });

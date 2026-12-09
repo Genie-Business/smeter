@@ -391,7 +391,8 @@ const planText = (p) => {
   return p.label;
 };
 const commonCard = (c) => html`<div class="card"><h2>${c.label}</h2><dl class="kv">
-  ${c.property ? html`<dt>Property</dt><dd><a href="#/properties/${c.property.id}">${c.property.name}</a></dd>` : ''}
+  ${c.property ? html`<dt>Owned by</dt><dd>All owners of <a href="#/properties/${c.property.id}">${c.property.name}</a></dd>` : ''}
+  ${c.payee ? html`<dt>Money goes to</dt><dd>${c.payee.label}</dd>` : ''}
   <dt>Flats served</dt><dd>${c.servedMeters.length ? c.servedMeters.map((s, i) => html`${i ? ', ' : ''}<a href="#/meters/${s.meterId}">${s.apartment ? `Apt ${s.apartment}` : s.meterId}</a>${s.occupied ? '' : ' (empty)'}`) : '-'}</dd>
   <dt>Occupancy</dt><dd>${c.occupancy.occupied} of ${c.occupancy.served} (${Math.round(c.occupancy.percent)}%)</dd>
   <dt>Facility manager</dt><dd>${c.facilityManager ? html`<a href="#/facility-managers/${c.facilityManager.id}">${c.facilityManager.fullName}</a>` : 'Not assigned'}</dd>
@@ -406,10 +407,10 @@ const CHANGE_PILL = { pending: html`<span class="pill warn">Waiting</span>`, app
 async function propertiesList(main, _x, state = { page: 1, search: '' }) {
   const r = await api(`/properties?page=${state.page}&search=${encodeURIComponent(state.search)}`);
   render(main, html`
-    <div class="page-head"><div><h1>Properties</h1><p>Buildings whose flats belong to several owners. The manager runs the common meters; changes need owners of more than half the flats.</p></div></div>
+    <div class="page-head"><div><h1>Properties</h1><p>Buildings whose flats belong to several owners. The common meters belong to all of them; the main owner proposes changes (owners of more than half the flats approve) and decides where common-meter money goes. A facility manager is hired staff, not an owner.</p></div></div>
     <div class="toolbar"><input class="input" id="q" type="search" placeholder="Search name, address or manager" value="${state.search}"></div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Property</th><th>Manager</th><th class="r">Owners</th><th class="r">Flats</th><th class="r">Common meters</th><th>Votes open</th><th>Created</th></tr></thead>
+      <thead><tr><th>Property</th><th>Main owner</th><th class="r">Owners</th><th class="r">Flats</th><th class="r">Common meters</th><th>Votes open</th><th>Created</th></tr></thead>
       <tbody>${r.data.length ? r.data.map((p) => html`<tr class="link" data-href="#/properties/${p.id}">
         <td><b>${p.name}</b><div class="muted">${p.address}</div></td><td><a href="#/owners/${p.managerId}">${p.managerName}</a></td>
         <td class="r num">${p.owners}</td><td class="r num">${p.flats}</td><td class="r num">${p.commonMeters}</td>
@@ -425,18 +426,21 @@ async function propertyDetail(main, id) {
   const p = r.property;
   render(main, html`
     <a class="crumb" href="#/properties">← Properties</a>
-    <div class="page-head"><div><h1>${p.name}</h1><p>${p.address} · managed by ${p.manager ? html`<a href="#/owners/${p.manager.id}">${p.manager.fullName}</a>` : '-'} · created ${date(p.createdAt)}</p></div></div>
+    <div class="page-head"><div><h1>${p.name}</h1><p>${p.address} · main owner ${p.manager ? html`<a href="#/owners/${p.manager.id}">${p.manager.fullName}</a>` : '-'} · created ${date(p.createdAt)}</p></div></div>
     <div class="grid g4">
       <div class="card kpi"><div class="label">Owners</div><div class="value">${p.owners.filter((o) => o.status === 'active').length}</div><div class="sub">${p.owners.filter((o) => o.status === 'invited').length} invited</div></div>
       <div class="card kpi"><div class="label">Flats</div><div class="value">${p.flats}</div><div class="sub">Majority: ${Math.floor(p.flats / 2) + 1}</div></div>
       <div class="card kpi"><div class="label">Common meters</div><div class="value">${r.commonMeters.length}</div></div>
       <div class="card kpi"><div class="label">Votes open</div><div class="value">${r.changes.filter((c) => c.status === 'pending').length}</div></div>
     </div>
+    ${p.payee ? html`<div class="card" style="margin-top:16px"><h2>Common-meter money</h2><dl class="kv">
+      <dt>Paid to</dt><dd>${p.payee.label}${p.payee.ready ? '' : html` <span class="pill bad">Account not set up</span>`}</dd>
+      <dt>Tenants’ levy</dt><dd>${p.payee.levyTo === 'payee' ? 'Goes to the same account' : 'Stays with each flat’s owner'}</dd></dl></div>` : ''}
     <h2 style="margin:22px 0 10px;font-size:17px">Owners</h2>
     <div class="table-wrap"><table>
       <thead><tr><th>Owner</th><th>Email</th><th class="r">Flats</th><th>Status</th></tr></thead>
       <tbody>${p.owners.map((o) => html`<tr ${o.landlordId ? raw(`class="link" data-href="#/owners/${o.landlordId}"`) : ''}>
-        <td><b>${o.name || '-'}</b>${o.isManager ? html` <span class="pill brand">Manager</span>` : ''}</td><td>${o.email}</td>
+        <td><b>${o.name || '-'}</b>${o.isManager ? html` <span class="pill brand">Main owner</span>` : ''}</td><td>${o.email}</td>
         <td class="r num">${o.flats}</td><td>${o.status === 'active' ? html`<span class="pill ok">Joined</span>` : html`<span class="pill warn">Invited</span>`}</td></tr>`)}</tbody>
     </table></div>
     <h2 style="margin:22px 0 10px;font-size:17px">Common meters</h2>

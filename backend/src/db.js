@@ -149,7 +149,7 @@ ALTER TABLE purchases ADD COLUMN IF NOT EXISTS service_days DOUBLE PRECISION NOT
 
 CREATE TABLE IF NOT EXISTS otps (
   ${ID},
-  purpose      TEXT NOT NULL,      -- tenant_login | password_reset | bank_update
+  purpose      TEXT NOT NULL,      -- tenant_login | password_reset | bank_update | property_payee ...
   subject      TEXT NOT NULL,      -- meter id / phone / landlord id
   code_hash    TEXT NOT NULL,
   payload      TEXT,               -- JSON stashed until the OTP is confirmed
@@ -425,6 +425,20 @@ CREATE TABLE IF NOT EXISTS common_owner_dues (
   PRIMARY KEY (common_meter_id, landlord_id)
 );
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS payer_landlord_id INTEGER REFERENCES landlords(id);
+-- Where a property's common-meter money goes, chosen by its main owner: their own
+-- payout account, a facility manager's, or another bank account. levy_to says whether
+-- the tenants' common-areas levy goes there too or stays with each flat's owner.
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_type TEXT NOT NULL DEFAULT 'main_owner';
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_fm_id INTEGER REFERENCES facility_managers(id);
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_bank_name TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_bank_code TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_account_number TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_account_name TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS payee_settlement_ref TEXT;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS levy_to TEXT NOT NULL DEFAULT 'flat_owner';
+-- Who received the money (labels kept for the records).
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS settled_to TEXT;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS levy_settled_to TEXT;
 `;
 
 const INT8 = 20;

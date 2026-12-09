@@ -235,3 +235,69 @@ test('the admin dashboard shows properties with owners, flats, common meters and
   assert.equal(one.body.commonMeters[0].meterId, COMMON);
   assert.ok(one.body.changes.some((c) => c.status === 'rejected'));
 });
+
+test('the main owner alone decides where common-meter money goes, and whether the levy goes there too', async () => {
+  const { payments } = await import('../src/providers/payments.js');
+  const splitOf = (ref) => payments().inits.find((i) => i.reference === ref).split;
+  const url = `/v1/landlord/properties/${propertyId}/payee`;
+  assert.equal((await api.call('PUT', url, { token: owners.b, body: { payee: 'main_owner' } })).status, 403);
+  let d = await detail('b');
+  assert.equal(d.property.payee.type, 'main_owner');
+  assert.equal(d.property.payee.levyTo, 'flat_owner');
+  assert.equal(d.commonMeters[0].common.payee.label, 'Ada Manager (main owner)');
+
+  // The facility manager needs a payout account before money can go to them.
+  const fmRow = await db().get("SELECT * FROM facility_managers WHERE email = 'femi@palm.test'");
+  assert.equal((await api.call('PUT', url, { token: owners.a, body: { payee: 'fm', fmId: fmRow.id } })).status, 409);
+  resetRateLimits();
+  const bank = await api.call('POST', '/v1/fm/bank/request', { token: fm, body: { bankCode: '058', bankName: 'Guaranty Trust Bank', accountNumber: '5556667778' } });
+  assert.equal(bank.status, 200, bank.text);
+  assert.equal((await api.call('POST', '/v1/fm/bank/confirm', { token: fm, body: { code: bank.body.devCode } })).status, 200);
+  const set = await api.call('PUT', url, { token: owners.a, body: { payee: 'fm', fmId: fmRow.id, levyTo: 'payee' } });
+  assert.equal(set.status, 200, set.text); // no vote needed
+  assert.equal(set.body.payee.label, 'Femi Facility (facility manager)');
+  const bN = await api.call('GET', '/v1/landlord/notifications', { token: owners.b });
+  assert.ok(bN.body.data.some((x) => x.title === 'Common-meter money at Palm Court' && x.body.includes('levy goes there too')));
+
+  // An owner's share now settles to the facility manager.
+  const share = await api.call('POST', `/v1/landlord/properties/${propertyId}/common-meters/${COMMON}/share`, { token: owners.b, body: { amount: 1000 } });
+  assert.equal(share.status, 201, share.text);
+  assert.equal(splitOf(share.body.reference).subaccount, 'ACCT_mock7778');
+  await pay(share.body.authorizationUrl);
+  assert.equal((await db().get('SELECT settled_to FROM purchases WHERE reference = ?', share.body.reference)).settled_to, 'Femi Facility (facility manager)');
+  const fmN = await api.call('GET', '/v1/fm/notifications', { token: fm });
+  assert.ok(fmN.body.data.some((x) => x.body.includes('will be paid into your payout account')));
+
+  // A tenant's payment is split: power money to the flat's owner, levy to the chosen account.
+  await api.call('PUT', `/v1/landlord/common-meters/${COMMON}/plan`, { token: owners.a, body: { type: 'levy', levyPerKwh: 20 } });
+  await voteOn('b', await pendingChange('b'), true);
+  resetRateLimits();
+  const flat = flatsOf.b[1];
+  const start = await api.call('POST', '/v1/auth/tenant/start', { body: { meterId: flat } });
+  const tenant = (await api.call('POST', '/v1/auth/tenant/verify', { body: { meterId: flat, code: start.body.devCode } })).body.token;
+  const buy = await api.call('POST', '/v1/tenant/purchases', { token: tenant, body: { amount: 2000 } });
+  assert.equal(buy.status, 201, buy.text);
+  const split = splitOf(buy.body.reference);
+  assert.equal(split.subaccount, 'ACCT_mock6789'); // Bola's
+  assert.deepEqual(split.levy, { subaccount: 'ACCT_mock7778', kobo: Math.round(buy.body.quote.commonLevy * 100) });
+  const p = await db().get('SELECT * FROM purchases WHERE reference = ?', buy.body.reference);
+  assert.equal(p.levy_settled_to, 'Femi Facility (facility manager)');
+
+  // Another bank account, confirmed with a code sent to the main owner.
+  resetRateLimits();
+  const other = await api.call('POST', `${url}/bank/request`, { token: owners.a, body: { bankCode: '057', bankName: 'Zenith Bank', accountNumber: '2223334445' } });
+  assert.equal(other.status, 200, other.text);
+  assert.ok(sentEmails.some((m) => m.to === 'ada@palm.test' && m.subject.includes('common-meter account code')));
+  const ok = await api.call('POST', `${url}/bank/confirm`, { token: owners.a, body: { code: other.body.devCode } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.body.payee.type, 'other');
+  assert.equal(ok.body.payee.label, 'PALM COURT ACCOUNT (Zenith Bank ••••4445)');
+  const share2 = await api.call('POST', `/v1/landlord/properties/${propertyId}/common-meters/${COMMON}/share`, { token: owners.b, body: { amount: 500 } });
+  assert.equal(splitOf(share2.body.reference).subaccount, 'ACCT_mock4445');
+
+  // Levy back to each flat's owner: one receiver again.
+  await api.call('PUT', url, { token: owners.a, body: { levyTo: 'flat_owner' } });
+  const buy2 = await api.call('POST', '/v1/tenant/purchases', { token: tenant, body: { amount: 2000 } });
+  assert.equal(splitOf(buy2.body.reference).levy, undefined);
+  assert.equal(splitOf(buy2.body.reference).subaccount, 'ACCT_mock6789');
+});

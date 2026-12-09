@@ -1,11 +1,17 @@
 // Properties with several owners.
 //
 // Each flat (tenant meter) still belongs to one owner: their price, tenants and
-// payouts don't change. A property groups the flats of several owners under one
-// manager, who runs the shared parts: common meters, facility managers and the
-// collection plans. Those changes are proposals that take effect once owners
-// holding more than half of the property's flats approve (the manager's own flats
-// count). A property with a single owner approves its manager's changes at once.
+// payouts don't change. The property's common meters belong to all its owners
+// together. One owner is the main owner (manager_id): they invite the others and
+// propose changes to the shared parts (common meters, facility managers, collection
+// plans), which take effect once owners holding more than half of the flats approve
+// (the main owner's own flats count). A facility manager is not an owner: owners hire
+// one to run the building, and they work on every flat in it.
+//
+// The main owner alone decides where common-meter money goes (the payee): their own
+// payout account, a facility manager's, or another bank account. That is where owners'
+// shares and any top-up of a common meter settle, and, if they choose, the tenants'
+// common-areas levy too (otherwise the levy stays with each flat's owner).
 //
 // "Owner pays" (and the mixed plan below its occupancy level) with a monthly amount
 // splits that amount between the owners by the flats each has on the common meter;
@@ -38,7 +44,7 @@ export async function memberProperty(landlord, id) {
 
 export async function managedProperty(landlord, id) {
   const p = await memberProperty(landlord, id);
-  if (p.manager_id !== landlord.id) throw forbidden('Only the property manager can do that');
+  if (p.manager_id !== landlord.id) throw forbidden('Only the main owner can do that');
   return p;
 }
 
@@ -369,6 +375,69 @@ export async function applyOwnerSharePayment(p) {
   );
 }
 
+// ---- Where common-meter money goes ---------------------------------------------------------
+
+/**
+ * The account a property's common-meter money settles to: { type, ref, label, name }.
+ * ref is null when that account isn't ready (no payout account yet). A facility manager
+ * who has left falls back to the main owner.
+ */
+export async function propertyPayee(property) {
+  if (property.payee_type === 'fm' && property.payee_fm_id) {
+    const fm = await db().get(
+      "SELECT * FROM facility_managers WHERE id = ? AND property_id = ? AND status != 'removed'",
+      property.payee_fm_id, property.id,
+    );
+    if (fm) {
+      return { type: 'fm', fmId: fm.id, ref: fm.settlement_ref ?? null, name: fm.full_name, label: `${fm.full_name} (facility manager)` };
+    }
+  }
+  if (property.payee_type === 'other' && property.payee_settlement_ref) {
+    return {
+      type: 'other',
+      ref: property.payee_settlement_ref,
+      name: property.payee_account_name,
+      label: `${property.payee_account_name} (${property.payee_bank_name} ••••${String(property.payee_account_number).slice(-4)})`,
+      bankName: property.payee_bank_name,
+      accountNumberLast4: String(property.payee_account_number).slice(-4),
+    };
+  }
+  const main = await db().get('SELECT full_name, settlement_ref FROM landlords WHERE id = ?', property.manager_id);
+  return { type: 'main_owner', ref: main?.settlement_ref ?? null, name: main?.full_name ?? '', label: `${main?.full_name ?? 'The main owner'} (main owner)` };
+}
+
+/** The payee for a common meter in a property (null for an owner's own common meter). */
+export async function commonPayee(meter) {
+  if (meter?.kind !== 'common' || !meter.property_id) return null;
+  return propertyPayee(await getProperty(meter.property_id));
+}
+
+/** Where a tenant's levy for this common meter goes, or null when it stays with the flat's owner. */
+export async function levyPayee(common) {
+  if (!common?.property_id) return null;
+  const p = await getProperty(common.property_id);
+  if (p.levy_to !== 'payee') return null;
+  const payee = await propertyPayee(p);
+  return payee.ref ? payee : null; // not ready: the flat's owner keeps it rather than block the tenant
+}
+
+export async function payeeDto(property) {
+  const p = await propertyPayee(property);
+  return {
+    type: p.type,
+    fmId: p.fmId ?? null,
+    label: p.label,
+    ready: Boolean(p.ref),
+    bankName: p.bankName ?? null,
+    accountNumberLast4: p.accountNumberLast4 ?? null,
+    levyTo: property.levy_to === 'payee' ? 'payee' : 'flat_owner',
+    // A saved other account, offered again when switching back to it.
+    otherAccount: property.payee_settlement_ref
+      ? { accountName: property.payee_account_name, bankName: property.payee_bank_name, last4: String(property.payee_account_number).slice(-4) }
+      : null,
+  };
+}
+
 // ---- Views -------------------------------------------------------------------------------
 
 export async function propertyDto(property, viewer) {
@@ -387,6 +456,7 @@ export async function propertyDto(property, viewer) {
     address: property.address,
     isManager: viewer ? property.manager_id === viewer.id : false,
     managerId: property.manager_id,
+    payee: await payeeDto(property),
     flats: total,
     owners: owners.map((o) => ({
       id: o.id,

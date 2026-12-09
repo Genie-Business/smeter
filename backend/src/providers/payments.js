@@ -58,7 +58,20 @@ class PaystackPayments {
       channels: channels ?? config.payments.channels,
       metadata: taggedMetadata(metadata),
     };
-    if (split?.subaccount) {
+    if (split?.subaccount && split.levy) {
+      // Two receivers (the flat's owner and the common-meter account): a dynamic
+      // multi-split in kobo; the platform's share is what's left in the main account.
+      const ownerShare = amountKobo - split.platformShareKobo - split.levy.kobo;
+      body.split = {
+        type: 'flat',
+        bearer_type: split.bearer === 'subaccount' ? 'subaccount' : 'account',
+        ...(split.bearer === 'subaccount' ? { bearer_subaccount: split.subaccount } : {}),
+        subaccounts: [
+          { subaccount: split.subaccount, share: ownerShare },
+          { subaccount: split.levy.subaccount, share: split.levy.kobo },
+        ],
+      };
+    } else if (split?.subaccount) {
       body.subaccount = split.subaccount;
       body.transaction_charge = split.platformShareKobo;
       body.bearer = split.bearer;
