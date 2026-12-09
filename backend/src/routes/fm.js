@@ -171,6 +171,10 @@ async function resolveBank(fm, bankCode, accountNumber) {
   }
 }
 
+fmRoutes.get('/banks', async (_req, res) => {
+  res.json({ banks: await payments().listBanks() });
+});
+
 fmRoutes.post('/bank/request', async (req, res) => {
   const body = parse(bankBody, req.body);
   const { accountName } = await resolveBank(req.fm, body.bankCode, body.accountNumber);

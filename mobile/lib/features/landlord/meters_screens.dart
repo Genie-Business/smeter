@@ -47,7 +47,29 @@ class _MetersScreenState extends ConsumerState<MetersScreen> {
     final meters = ref.watch(metersProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/landlord/meters/add'),
+        onPressed: () async {
+          final kind = await showModalBottomSheet<String>(
+            context: context,
+            builder: (ctx) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  leading: const Icon(Icons.home_work_outlined, color: SmeterColors.primary),
+                  title: Text('A tenant’s meter', style: SmeterText.bodyStrong()),
+                  subtitle: const Text('For a flat; the tenant buys power for it'),
+                  onTap: () => Navigator.pop(ctx, 'tenant'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.pool_rounded, color: SmeterColors.primary),
+                  title: Text('A common meter', style: SmeterText.bodyStrong()),
+                  subtitle: const Text('Shared areas: pool, security lights, lifts'),
+                  onTap: () => Navigator.pop(ctx, 'common'),
+                ),
+              ]),
+            ),
+          );
+          if (!context.mounted || kind == null) return;
+          context.push(kind == 'common' ? '/landlord/common/add' : '/landlord/meters/add');
+        },
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add meter'),
       ),
@@ -130,26 +152,30 @@ class _MeterCardRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = meter;
-    final (statusLabel, statusTone) = m.status == 'invited'
+    final (statusLabel, statusTone) = m.isCommon
+        ? ('Common areas', Tone.brand)
+        : m.status == 'invited'
         ? ('Invited', Tone.warn)
         : m.isOff
             ? ('Supply off', Tone.danger)
             : ('Active', Tone.success);
     return AppCard(
-      onTap: () => context.push('/landlord/meters/${m.meterId}'),
+      onTap: () => context.push(m.isCommon ? '/landlord/common/${m.meterId}' : '/landlord/meters/${m.meterId}'),
       child: Row(children: [
         Container(
           width: 48,
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: SmeterColors.primarySoft, borderRadius: BorderRadius.circular(Radii.md)),
-          child: Text(m.apartment.isEmpty ? '#' : m.apartment,
-              style: SmeterText.title3(color: SmeterColors.primary), maxLines: 1, overflow: TextOverflow.clip),
+          child: m.isCommon
+              ? const Icon(Icons.pool_rounded, color: SmeterColors.primary)
+              : Text(m.apartment.isEmpty ? '#' : m.apartment,
+                  style: SmeterText.title3(color: SmeterColors.primary), maxLines: 1, overflow: TextOverflow.clip),
         ),
         const SizedBox(width: Space.md),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(m.tenantName, style: SmeterText.bodyStrong()),
+            Text(m.isCommon ? (m.commonLabel ?? 'Common meter') : m.tenantName, style: SmeterText.bodyStrong()),
             Text('Meter ${m.meterId}', style: SmeterText.caption()),
             const SizedBox(height: Space.sm),
             Wrap(spacing: 6, runSpacing: 6, children: [

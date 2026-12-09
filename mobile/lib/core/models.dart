@@ -120,6 +120,7 @@ class Quote {
       feeBearer = j['feeBearer'] as String,
       serviceCharge = _d(j['serviceCharge']) ?? 0,
       serviceDays = _d(j['serviceDays']) ?? 0,
+      commonLevy = _d(j['commonLevy']) ?? 0,
       total = _d(j['total'])!;
 
   final double amount;
@@ -130,7 +131,111 @@ class Quote {
   final String feeBearer;
   final double serviceCharge;
   final double serviceDays;
+
+  /// Common-area levy (pool, lights, lifts...), added on top.
+  final double commonLevy;
   final double total;
+}
+
+/// How a common meter's power is paid for. type: levy | owner | fm_charge | mixed.
+class CommonPlan {
+  const CommonPlan({required this.type, this.levyPerKwh = 0, this.fmMonthlyCharge = 0, this.thresholdPercent});
+
+  CommonPlan.fromJson(Map<String, dynamic> j)
+    : type = j['type'] as String? ?? 'owner',
+      levyPerKwh = _d(j['levyPerKwh']) ?? 0,
+      fmMonthlyCharge = _d(j['fmMonthlyCharge']) ?? 0,
+      thresholdPercent = _d(j['thresholdPercent']);
+
+  static CommonPlan? from(Object? j) => j is Map ? CommonPlan.fromJson(Map<String, dynamic>.from(j)) : null;
+
+  final String type;
+  final double levyPerKwh;
+  final double fmMonthlyCharge;
+  final double? thresholdPercent;
+
+  static const labels = {
+    'levy': 'Spread per kWh across tenants',
+    'owner': 'Owner pays',
+    'fm_charge': 'Facility manager service charge',
+    'mixed': 'Mixed: owner pays below an occupancy level',
+  };
+
+  String get label => labels[type] ?? type;
+
+  /// One line with the amounts, e.g. "₦20 per kWh on tenants' purchases".
+  String get summary => switch (type) {
+    'levy' => '₦${_money(levyPerKwh)} per kWh on tenants’ purchases',
+    'fm_charge' => '₦${_money(fmMonthlyCharge)} a month per occupied flat, paid to the facility manager',
+    'mixed' => 'Owner pays below ${_money(thresholdPercent ?? 0)}% occupancy; ₦${_money(levyPerKwh)} per kWh at or above it',
+    _ => 'The owner buys the common meter’s tokens',
+  };
+
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    if (type == 'levy' || type == 'mixed') 'levyPerKwh': levyPerKwh,
+    if (type == 'fm_charge') 'fmMonthlyCharge': fmMonthlyCharge,
+    if (type == 'mixed') 'thresholdPercent': thresholdPercent,
+  };
+}
+
+String _money(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+/// A common meter's setup: what it powers, the flats it serves and its plan.
+class CommonInfo {
+  CommonInfo.fromJson(Map<String, dynamic> j)
+    : label = j['label'] as String? ?? 'Common areas',
+      served = [
+        for (final m in (j['servedMeters'] as List? ?? const []))
+          (meterId: (m as Map)['meterId'] as String, apartment: m['apartment'] as String? ?? '', occupied: m['occupied'] as bool? ?? false),
+      ],
+      occupiedCount = ((j['occupancy'] as Map?)?['occupied'] as num? ?? 0).toInt(),
+      servedCount = ((j['occupancy'] as Map?)?['served'] as num? ?? 0).toInt(),
+      occupancyPercent = _d((j['occupancy'] as Map?)?['percent']) ?? 0,
+      facilityManagerId = (j['facilityManager'] as Map?)?['id'] as int?,
+      facilityManagerName = (j['facilityManager'] as Map?)?['fullName'] as String?,
+      plan = CommonPlan.from(j['plan']),
+      proposedPlan = CommonPlan.from(j['proposedPlan']),
+      paidBy = j['paidBy'] as String? ?? 'not set',
+      levyTopUps = ((j['last30Days'] as Map?)?['levyTopUps'] as num? ?? 0).toInt(),
+      levyAmount = _d((j['last30Days'] as Map?)?['amount']) ?? 0,
+      levyUnits = _d((j['last30Days'] as Map?)?['units']) ?? 0;
+
+  final String label;
+  final List<({String meterId, String apartment, bool occupied})> served;
+  final int occupiedCount;
+  final int servedCount;
+  final double occupancyPercent;
+  final int? facilityManagerId;
+  final String? facilityManagerName;
+  final CommonPlan? plan;
+
+  /// The facility manager's proposal awaiting the owner, if any.
+  final CommonPlan? proposedPlan;
+
+  /// Who is paying for it right now: tenants (levy) | owner | facility manager | not set.
+  final String paidBy;
+  final int levyTopUps;
+  final double levyAmount;
+  final double levyUnits;
+}
+
+/// What a tenant sees about the common meter that serves their flat.
+class TenantFacility {
+  TenantFacility.fromJson(Map<String, dynamic> j)
+    : commonLabel = j['commonLabel'] as String? ?? 'Common areas',
+      planType = (j['plan'] as Map?)?['type'] as String?,
+      levyPerKwh = _d(j['levyPerKwh']) ?? 0,
+      fmChargeMonthly = _d(j['fmChargeMonthly']) ?? 0,
+      fmChargeDue = _d(j['fmChargeDue']) ?? 0;
+
+  static TenantFacility? from(Object? j) => j is Map ? TenantFacility.fromJson(Map<String, dynamic>.from(j)) : null;
+
+  final String commonLabel;
+  final String? planType;
+  final double levyPerKwh;
+  final double fmChargeMonthly;
+  final double fmChargeDue;
 }
 
 /// GPRS service charge that keeps an automatic-delivery meter online.
@@ -306,6 +411,8 @@ class Meter {
       dualSource = j['dualSource'] as bool? ?? false,
       sources = PowerSource.listFrom(j['sources']),
       power = ActivePower.from(j['power']),
+      kind = j['kind'] as String? ?? 'tenant',
+      commonLabel = j['commonLabel'] as String?,
       service = MeterService.from(j['service']);
 
   final String meterId;
@@ -325,6 +432,11 @@ class Meter {
   final bool dualSource;
   final List<PowerSource> sources;
   final ActivePower? power;
+
+  /// 'common' powers shared areas (no tenant); 'tenant' is a flat.
+  final String kind;
+  final String? commonLabel;
+  bool get isCommon => kind == 'common';
   final MeterService? service;
 
   PowerSource get sourceA => sources.firstWhere((s) => s.key == 'a', orElse: () => const PowerSource(key: 'a', label: 'PO 1', prepaid: true));

@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-enum Role { tenant, landlord }
+/// fm = facility manager (invited by a property owner).
+enum Role { tenant, landlord, fm }
 
 class Session {
   const Session({this.token, this.role, this.onboarded = false, this.restored = false});

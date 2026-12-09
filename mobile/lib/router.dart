@@ -8,6 +8,8 @@ import 'features/auth/tenant_login_screen.dart';
 import 'features/auth/welcome_screens.dart';
 import 'features/common/notifications_screen.dart';
 import 'features/common/support_screen.dart';
+import 'features/facility/fm_screens.dart';
+import 'features/landlord/facility_screens.dart';
 import 'features/landlord/landlord_account_screens.dart';
 import 'features/landlord/landlord_home_screen.dart';
 import 'features/landlord/meters_screens.dart';
@@ -29,12 +31,20 @@ const _publicPaths = {
   '/landlord/register',
   '/password/forgot',
   '/tenant/login',
+  '/fm/login',
+  '/fm/setup',
 };
 
 const _tenantNav = [
   NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
   NavItem(Icons.insights_outlined, Icons.insights_rounded, 'Usage'),
   NavItem(Icons.vpn_key_outlined, Icons.vpn_key_rounded, 'Tokens'),
+  NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
+];
+
+const _fmNav = [
+  NavItem(Icons.pool_outlined, Icons.pool_rounded, 'Common'),
+  NavItem(Icons.electric_meter_outlined, Icons.electric_meter_rounded, 'Meters'),
   NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
 ];
 
@@ -97,10 +107,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      final home = s.role == Role.tenant ? '/tenant' : '/landlord';
+      final home = switch (s.role) {
+        Role.tenant => '/tenant',
+        Role.fm => '/fm',
+        _ => '/landlord',
+      };
       if (loc == '/splash' || _publicPaths.contains(loc)) return home;
-      if (s.role == Role.tenant && loc.startsWith('/landlord')) return home;
-      if (s.role == Role.landlord && loc.startsWith('/tenant')) return home;
+      final area = loc.startsWith('/tenant')
+          ? Role.tenant
+          : loc.startsWith('/landlord')
+          ? Role.landlord
+          : loc.startsWith('/fm')
+          ? Role.fm
+          : null;
+      if (area != null && area != s.role) return home;
       return null;
     },
     routes: [
@@ -115,6 +135,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/landlord/register', builder: (_, _) => const LandlordRegisterScreen()),
       GoRoute(path: '/password/forgot', builder: (_, _) => const ForgotPasswordScreen()),
       GoRoute(path: '/tenant/login', builder: (_, _) => const TenantLoginScreen()),
+      GoRoute(path: '/fm/login', builder: (_, _) => const FmLoginScreen()),
+      GoRoute(path: '/fm/setup', builder: (_, _) => const FmSetupScreen()),
       GoRoute(path: '/support', builder: (_, _) => const SupportScreen()),
 
       // ---- Tenant -------------------------------------------------------
@@ -177,6 +199,32 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/landlord/payout', builder: (_, _) => const PayoutAccountScreen()),
       GoRoute(path: '/landlord/profile/edit', builder: (_, _) => const EditLandlordProfileScreen()),
       GoRoute(path: '/landlord/ledger', builder: (_, _) => const LedgerScreen()),
+      GoRoute(path: '/landlord/facility-managers', builder: (_, _) => const FacilityManagersScreen()),
+      GoRoute(path: '/landlord/common/add', builder: (_, _) => const AddCommonMeterScreen()),
+      GoRoute(
+        path: '/landlord/common/:meterId',
+        builder: (_, state) => OwnerCommonMeterScreen(meterId: state.pathParameters['meterId']!),
+      ),
+
+      // ---- Facility manager ---------------------------------------------
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => _Shell(shell: shell, items: _fmNav),
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/fm', builder: (_, _) => const FmHomeScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/fm/meters', builder: (_, _) => const FmMetersScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/fm/profile', builder: (_, _) => const FmProfileScreen())]),
+        ],
+      ),
+      GoRoute(
+        path: '/fm/meters/:meterId',
+        builder: (_, state) => FmMeterScreen(meterId: state.pathParameters['meterId']!),
+      ),
+      GoRoute(
+        path: '/fm/common/:meterId',
+        builder: (_, state) => FmCommonMeterScreen(meterId: state.pathParameters['meterId']!),
+      ),
+      GoRoute(path: '/fm/payout', builder: (_, _) => const FmPayoutScreen()),
+      GoRoute(path: '/fm/notifications', builder: (_, _) => const NotificationsScreen()),
     ],
   );
 });

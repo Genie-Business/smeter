@@ -65,6 +65,20 @@ class AccountTypeScreen extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(color: SmeterColors.ink.withValues(alpha: 0.6), fontSize: 12),
         ),
+        if (!signup) ...[
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => context.push('/fm/login'),
+            icon: const Icon(Icons.engineering_outlined),
+            label: const Text('Facility manager'),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Invited by a property owner',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: SmeterColors.ink.withValues(alpha: 0.6), fontSize: 12),
+          ),
+        ],
         const OrDivider(),
         signup
             ? AuthSwitchLink(

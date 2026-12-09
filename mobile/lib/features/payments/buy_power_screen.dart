@@ -254,6 +254,7 @@ class _BuyPowerScreenState extends State<BuyPowerScreen> {
                 q.serviceDays > 0 ? 'Meter service (${days(q.serviceDays)})' : 'Meter service charge',
                 naira(q.serviceCharge),
               ),
+            if (q != null && q.commonLevy > 0) KeyValueRow('Common areas (pool, lights…)', naira(q.commonLevy)),
             if (q != null)
               KeyValueRow('Payment fee', q.feeBearer == 'tenant' ? naira(q.fee) : 'Paid by owner'),
             KeyValueRow('Price per kWh', naira(widget.unitPrice)),

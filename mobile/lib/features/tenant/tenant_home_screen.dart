@@ -52,6 +52,21 @@ class TenantHomeScreen extends ConsumerWidget {
                   title: 'Supply switched off',
                   text: 'Your property owner has disconnected this meter. Contact them to restore power.',
                 ),
+              if ((d.facility?.fmChargeDue ?? 0) > 0)
+                InfoBanner(
+                  icon: Icons.pool_rounded,
+                  tone: Tone.warn,
+                  title: '${naira(d.facility!.fmChargeDue)} facility charge due',
+                  text: 'For the power to ${d.facility!.commonLabel}, paid to your facility manager.',
+                  actionLabel: 'Pay now',
+                  onAction: () async {
+                    try {
+                      await openPayFacilityCharge(context, ref, t);
+                    } catch (e) {
+                      if (context.mounted) showError(context, e);
+                    }
+                  },
+                ),
               if ((t.service?.due ?? 0) > 0)
                 InfoBanner(
                   icon: Icons.cell_tower_rounded,

@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/session.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
+import '../facility/facility_data.dart';
 import '../landlord/landlord_repository.dart';
 import '../tenant/tenant_repository.dart';
 
@@ -17,7 +18,6 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
-  bool get _tenant => ref.read(sessionProvider).role == Role.tenant;
 
   @override
   void initState() {
@@ -25,7 +25,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     // Opening the list marks everything read; badges refresh on return.
     Future.microtask(() async {
       try {
-        if (_tenant) {
+        final role = ref.read(sessionProvider).role;
+        if (role == Role.fm) {
+          await ref.read(fmRepositoryProvider).markNotificationsRead();
+          ref.invalidate(fmProfileProvider);
+        } else if (role == Role.tenant) {
           await ref.read(tenantRepositoryProvider).markNotificationsRead();
           ref.invalidate(tenantDashboardProvider);
         } else {
@@ -40,8 +44,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tenant = ref.watch(sessionProvider).role == Role.tenant;
-    final provider = tenant ? tenantNotificationsProvider : landlordNotificationsProvider;
+    final provider = switch (ref.watch(sessionProvider).role) {
+      Role.tenant => tenantNotificationsProvider,
+      Role.fm => fmNotificationsProvider,
+      _ => landlordNotificationsProvider,
+    };
     final value = ref.watch(provider);
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),

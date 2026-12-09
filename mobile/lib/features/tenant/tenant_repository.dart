@@ -13,7 +13,8 @@ class TenantDashboard {
       monthPurchases = (j['month'] as Map?)?['purchases'] as int? ?? 0,
       lastToken = j['lastToken'] == null ? null : Purchase.fromJson(Map<String, dynamic>.from(j['lastToken'] as Map)),
       recent = (j['recent'] as List).map((p) => Purchase.fromJson(Map<String, dynamic>.from(p as Map))).toList(),
-      unread = j['unreadNotifications'] as int? ?? 0;
+      unread = j['unreadNotifications'] as int? ?? 0,
+      facility = TenantFacility.from(j['facility']);
 
   final TenantProfile tenant;
 
@@ -28,6 +29,9 @@ class TenantDashboard {
   final Purchase? lastToken;
   final List<Purchase> recent;
   final int unread;
+
+  /// The common meter serving this flat (pool, lights, lifts...), if any.
+  final TenantFacility? facility;
 }
 
 class TenantRepository {
@@ -58,6 +62,10 @@ class TenantRepository {
   );
 
   /// Pay the outstanding GPRS service charge on its own.
+  /// Pay the facility manager's monthly charge (common areas) on its own.
+  Future<Checkout> payFacilityCharge({String? channel}) async =>
+      Checkout.fromJson(await _api.post('/v1/tenant/facility-charge', {'channel': ?channel}));
+
   Future<Checkout> payServiceCharge({String? channel}) async =>
       Checkout.fromJson(await _api.post('/v1/tenant/service-charge', {'channel': ?channel}));
 

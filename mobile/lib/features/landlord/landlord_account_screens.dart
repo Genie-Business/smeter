@@ -148,6 +148,12 @@ class LandlordProfileScreen extends ConsumerWidget {
                   label: 'Profit & markup ledger',
                   onTap: () => context.push('/landlord/ledger'),
                 ),
+                const Divider(indent: 60),
+                _NavRow(
+                  icon: Icons.engineering_outlined,
+                  label: 'Facility managers',
+                  onTap: () => context.push('/landlord/facility-managers'),
+                ),
               ]),
             ),
             const SectionHeader('More'),

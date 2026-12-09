@@ -36,6 +36,17 @@ class AuthRepository {
     await _session.signIn(r['token'] as String, Role.landlord);
   }
 
+  /// A facility manager accepts the owner's invite: emailed code + new password.
+  Future<void> setupFm({required String email, required String code, required String password}) async {
+    final r = await _api.post('/v1/auth/fm/setup', {'email': email, 'code': code, 'password': password});
+    await _session.signIn(r['token'] as String, Role.fm);
+  }
+
+  Future<void> loginFm(String email, String password) async {
+    final r = await _api.post('/v1/auth/fm/login', {'email': email, 'password': password});
+    await _session.signIn(r['token'] as String, Role.fm);
+  }
+
   Future<OtpSent> startTenant(String meterId) async =>
       OtpSent(await _api.post('/v1/auth/tenant/start', {'meterId': meterId}));
 

@@ -47,6 +47,14 @@ Future<void> openBuyPower(BuildContext context, WidgetRef ref, TenantProfile ten
 }
 
 /// Pay the meter's outstanding service charge, then refresh.
+Future<void> openPayFacilityCharge(BuildContext context, WidgetRef ref, TenantProfile tenant) async {
+  final checkout = await ref.read(tenantRepositoryProvider).payFacilityCharge();
+  if (!context.mounted) return;
+  await runCheckout(context, checkout, ref.read(tenantRepositoryProvider).purchase, deliveryMode: tenant.deliveryMode);
+  ref.invalidate(tenantDashboardProvider);
+  ref.invalidate(tenantPurchasesProvider);
+}
+
 Future<void> openPayServiceCharge(BuildContext context, WidgetRef ref, TenantProfile tenant) async {
   final checkout = await ref.read(tenantRepositoryProvider).payServiceCharge();
   if (!context.mounted) return;
