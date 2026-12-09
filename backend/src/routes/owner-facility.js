@@ -36,7 +36,7 @@ async function ownedFm(landlord, id) {
   return fm;
 }
 
-async function sendInvite(landlord, fm) {
+export async function sendInvite(landlord, fm) {
   const code = await issueOtp({ purpose: 'fm_setup', subject: `fm:${fm.id}`, ttlMinutes: INVITE_DAYS * 24 * 60 });
   await sendEmail(fmInviteEmail({ to: fm.email, ownerName: landlord.full_name, fmName: fm.full_name.split(/\s+/)[0], code, days: INVITE_DAYS }));
   return code;

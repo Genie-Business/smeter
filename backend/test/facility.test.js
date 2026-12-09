@@ -9,6 +9,7 @@ const { geni } = await import('../src/geni/index.js');
 const { payments } = await import('../src/providers/payments.js');
 const { sentEmails } = await import('../src/providers/email.js');
 const { resetRateLimits } = await import('../src/util/rateLimit.js');
+const { hashPassword } = await import('../src/auth/password.js');
 
 const FLAT_A = '47006000001';
 const FLAT_B = '47006000002';
@@ -183,6 +184,42 @@ test('plan 3: the FM\'s monthly charge is owed by occupied flats, paid on its ow
   const on = await api.call('GET', '/v1/landlord/notifications', { token: owner });
   assert.ok(!on.body.data.some((x) => x.kind === 'payment' && /2,0\d\d/.test(x.title) && x.title.includes('coming to you') && /facility/i.test(x.body)));
   assert.equal((await api.call('POST', '/v1/tenant/facility-charge', { token: tenantA, body: {} })).status, 409);
+});
+
+test('the admin dashboard lists facility managers with their common meters, codes and charges', async () => {
+  await db().run(
+    "INSERT INTO staff (email, name, password_hash, role) VALUES (?, ?, ?, 'editor')",
+    'viewer@smeter.test', 'Editor', await hashPassword('viewer-password-1'),
+  );
+  resetRateLimits();
+  const login = await api.call('POST', '/v1/staff/login', { body: { email: 'viewer@smeter.test', password: 'viewer-password-1' } });
+  assert.equal(login.status, 200, login.text);
+  const staff = login.body.token;
+
+  const list = await api.call('GET', '/v1/staff/facility-managers?search=femi', { token: staff });
+  assert.equal(list.status, 200, list.text);
+  const row = list.body.data.find((f) => f.id === fmId);
+  assert.equal(row.landlordName, 'Estate Owner');
+  assert.equal(row.commonMeters, 1);
+  assert.ok(row.tamperCodes >= 1);
+
+  const one = await api.call('GET', `/v1/staff/facility-managers/${fmId}`, { token: staff });
+  assert.equal(one.status, 200, one.text);
+  assert.equal(one.body.commonMeters[0].meterId, COMMON);
+  assert.equal(one.body.commonMeters[0].common.servedMeters.length, 2);
+  assert.ok(one.body.tamperTokens.every((t) => t.by === 'Femi Adeyemi (facility manager)'));
+  assert.ok(one.body.purchases.length >= 1);
+
+  const owner = await api.call('GET', `/v1/staff/landlords/${one.body.landlord.id}`, { token: staff });
+  assert.equal(owner.body.facilityManagers[0].commonMeters, 1);
+  const common = await api.call('GET', `/v1/staff/meters/${COMMON}`, { token: staff });
+  assert.equal(common.body.common.facilityManager.fullName, 'Femi Adeyemi');
+  const flat = await api.call('GET', `/v1/staff/meters/${FLAT_A}`, { token: staff });
+  assert.equal(flat.body.servedBy.meterId, COMMON);
+
+  assert.equal((await api.call('POST', `/v1/staff/facility-managers/${fmId}/resend`, { token: staff })).status, 200);
+  // Removing one is for account owners only.
+  assert.equal((await api.call('DELETE', `/v1/staff/facility-managers/${fmId}`, { token: staff })).status, 403);
 });
 
 test('a removed facility manager can no longer sign in or act', async () => {

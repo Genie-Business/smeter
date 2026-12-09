@@ -106,7 +106,7 @@ async function syncServiceTokenDeliveries(rows) {
   }
 }
 
-export async function listServiceTokens({ meterId = null, kind = null, meterIds = null } = {}) {
+export async function listServiceTokens({ meterId = null, kind = null, meterIds = null, fmId = null } = {}) {
   const where = [];
   const args = [];
   if (meterId) { where.push('t.meter_id = ?'); args.push(meterId); }
@@ -116,6 +116,7 @@ export async function listServiceTokens({ meterId = null, kind = null, meterIds 
     args.push(...meterIds);
   }
   if (kind) { where.push('t.kind = ?'); args.push(kind); }
+  if (fmId) { where.push('t.fm_id = ?'); args.push(fmId); }
   const rows = await db().all(
     `SELECT t.*, s.name AS staff_name, f.full_name AS fm_name FROM tamper_tokens t
      LEFT JOIN staff s ON s.id = t.staff_id LEFT JOIN facility_managers f ON f.id = t.fm_id

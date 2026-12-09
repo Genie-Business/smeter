@@ -98,6 +98,7 @@ const I = {
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  fm: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-3.9 3.1-7 7-7s7 3.1 7 7M8.5 6.5h7"/>',
 };
 const icon = (name) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[name]}</svg>`);
 const brandMark = raw('<span class="mark"><svg viewBox="0 0 24 24"><path d="M13.5 3 6 13.5h4.8L9.5 21 18 10h-5.2z" fill="#fcdd71"/></svg></span>');
@@ -107,6 +108,8 @@ const routes = [
   [/^#\/?$/, overview],
   [/^#\/owners$/, ownersList],
   [/^#\/owners\/(\d+)$/, ownerDetail],
+  [/^#\/facility-managers$/, fmList],
+  [/^#\/facility-managers\/(\d+)$/, fmDetail],
   [/^#\/meters$/, metersList],
   [/^#\/meters\/([\w-]+)$/, meterDetail],
   [/^#\/purchases$/, purchasesList],
@@ -180,6 +183,7 @@ function shell(hash) {
           ${link('#/', 'home', 'Overview')}
           <div class="group">Operations</div>
           ${link('#/owners', 'owners', 'Property owners')}
+          ${link('#/facility-managers', 'fm', 'Facility managers')}
           ${link('#/meters', 'meters', 'Meters')}
           ${link('#/purchases', 'purchases', 'Purchases')}
           ${link('#/service-tokens', 'shield', 'Service tokens')}
@@ -349,16 +353,118 @@ async function ownerDetail(main, id) {
         <dt>Bank</dt><dd>${l.bank.bankName}</dd><dt>Account</dt><dd class="mono">${l.bank.accountNumber}</dd>
         <dt>Name</dt><dd>${l.bank.accountName}</dd><dt>Paid out</dt><dd>${PAYOUT_LABEL[l.payoutSchedule] || 'Daily'}</dd><dt>Status</dt><dd>${l.bank.settlementActive ? html`<span class="pill ok">Automatic payouts</span>` : html`<span class="pill warn">Unverified</span>`}</dd></dl>` : html`<p class="muted">No payout account yet.</p>`}</div>
     </div>
+    <h2 style="margin:22px 0 10px;font-size:17px">Facility managers</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Phone</th><th class="r">Common meters</th><th>Payout account</th><th>Status</th></tr></thead>
+      <tbody>${r.facilityManagers?.length ? r.facilityManagers.map((f) => html`<tr class="link" data-href="#/facility-managers/${f.id}">
+        <td><b>${f.fullName}</b><div class="muted">${f.email}</div></td><td>${f.phone}</td><td class="r num">${f.commonMeters}</td>
+        <td>${f.payoutAccount ? `${f.payoutAccount.bankName} ••••${f.payoutAccount.accountEnding}` : html`<span class="pill">Not set</span>`}</td>
+        <td>${fmStatusPill(f.status)}</td></tr>`) : html`<tr><td colspan="5" class="empty">No facility managers.</td></tr>`}</tbody>
+    </table></div>
     <h2 style="margin:22px 0 10px;font-size:17px">Meters</h2>
     <div class="table-wrap"><table>
       <thead><tr><th>Meter</th><th>Tenant</th><th>Address</th><th>Mode</th><th>Status</th><th class="r">Debt</th></tr></thead>
       <tbody>${r.meters.length ? r.meters.map((m) => html`<tr class="link" data-href="#/meters/${m.meterId}">
-        <td class="mono">${m.meterId}</td><td>${[m.tenant.firstName, m.tenant.lastName].filter(Boolean).join(' ') || '-'}<div class="muted">${m.tenant.phone}</div></td>
+        <td class="mono">${m.meterId}</td><td>${tenantCell(m)}</td>
         <td>${m.address}${m.apartment ? `, Apt ${m.apartment}` : ''}</td><td>${modePill(m.deliveryMode)}</td><td>${statusPill(m.status)}</td><td class="r num">${m.debt ? naira(m.debt) : '-'}</td></tr>`) : html`<tr><td colspan="6" class="empty">No meters yet.</td></tr>`}</tbody>
     </table></div>
     <h2 style="margin:22px 0 10px;font-size:17px">Recent purchases</h2>
     <div class="table-wrap"><table><thead>${purchaseHead()}</thead><tbody>${purchaseRows(r.purchases)}</tbody></table></div>`);
   wireRows(main);
+}
+
+// Facility managers
+const fmStatusPill = (s) => (s === 'active' ? html`<span class="pill ok">Active</span>` : html`<span class="pill warn">Invite sent</span>`);
+const tenantCell = (m) => (m.kind === 'common'
+  ? html`<span class="pill brand">Common meter</span><div class="muted">${m.commonLabel || 'Common areas'}</div>`
+  : html`${[m.tenant.firstName, m.tenant.lastName].filter(Boolean).join(' ') || '-'}<div class="muted">${m.tenant.phone}</div>`);
+const PAID_BY = { 'tenants (levy)': 'Tenants (per-kWh levy)', owner: 'Owner', 'facility manager': 'Facility manager service charge', 'not set': 'Not set yet' };
+const planText = (p) => {
+  if (!p) return 'No plan yet';
+  if (p.type === 'levy') return `${p.label}: ${naira(p.levyPerKwh)} per kWh`;
+  if (p.type === 'fm_charge') return `${p.label}: ${naira(p.fmMonthlyCharge)} a month per occupied flat`;
+  if (p.type === 'mixed') return `${p.label}: owner pays below ${p.thresholdPercent}% occupancy, ${naira(p.levyPerKwh)} per kWh at or above`;
+  return p.label;
+};
+const commonCard = (c) => html`<div class="card"><h2>${c.label}</h2><dl class="kv">
+  <dt>Flats served</dt><dd>${c.servedMeters.length ? c.servedMeters.map((s, i) => html`${i ? ', ' : ''}<a href="#/meters/${s.meterId}">${s.apartment ? `Apt ${s.apartment}` : s.meterId}</a>${s.occupied ? '' : ' (empty)'}`) : '-'}</dd>
+  <dt>Occupancy</dt><dd>${c.occupancy.occupied} of ${c.occupancy.served} (${Math.round(c.occupancy.percent)}%)</dd>
+  <dt>Facility manager</dt><dd>${c.facilityManager ? html`<a href="#/facility-managers/${c.facilityManager.id}">${c.facilityManager.fullName}</a>` : 'Not assigned'}</dd>
+  <dt>Plan</dt><dd>${planText(c.plan)}</dd>
+  ${c.proposedPlan ? html`<dt>Proposed</dt><dd><span class="pill warn">Waiting for owner</span> ${planText(c.proposedPlan)}</dd>` : ''}
+  <dt>Paid by now</dt><dd>${PAID_BY[c.paidBy] || humanize(c.paidBy)}</dd>
+  <dt>Levy top-ups (30 days)</dt><dd>${c.last30Days.levyTopUps ? `${num(c.last30Days.levyTopUps)} · ${naira(c.last30Days.amount)} · ${num(c.last30Days.units)} kWh` : 'None'}</dd></dl></div>`;
+
+async function fmList(main, _x, state = { page: 1, search: '' }) {
+  const r = await api(`/facility-managers?page=${state.page}&search=${encodeURIComponent(state.search)}`);
+  render(main, html`
+    <div class="page-head"><div><h1>Facility managers</h1><p>Added by property owners. They get tamper codes and look after common meters (pool, security lights, lifts).</p></div></div>
+    <div class="toolbar"><input class="input" id="q" type="search" placeholder="Search name, email, phone or owner" value="${state.search}"></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Facility manager</th><th>Owner</th><th class="r">Common meters</th><th class="r">Tamper codes</th><th>Last code</th><th>Payout account</th><th>Status</th></tr></thead>
+      <tbody>${r.data.length ? r.data.map((f) => html`<tr class="link" data-href="#/facility-managers/${f.id}">
+        <td><b>${f.fullName}</b><div class="muted">${f.email} · ${f.phone}</div></td>
+        <td><a href="#/owners/${f.landlordId}">${f.landlordName}</a></td>
+        <td class="r num">${f.commonMeters}</td><td class="r num">${f.tamperCodes}</td><td>${dateTime(f.lastTamperCode)}</td>
+        <td>${f.payoutAccount ? `${f.payoutAccount.bankName} ••••${f.payoutAccount.accountEnding}` : html`<span class="pill">Not set</span>`}</td>
+        <td>${fmStatusPill(f.status)}</td></tr>`) : html`<tr><td colspan="7" class="empty">No facility managers yet.</td></tr>`}</tbody>
+    </table></div>`);
+  pager(main, r, (page) => fmList(main, null, { ...state, page }));
+  wireRows(main);
+  wireSearch(main, state.search, (search) => fmList(main, null, { page: 1, search }));
+}
+
+async function fmDetail(main, id) {
+  const r = await api(`/facility-managers/${id}`);
+  const f = r.facilityManager;
+  render(main, html`
+    <a class="crumb" href="#/facility-managers">← Facility managers</a>
+    <div class="page-head"><div><h1>${f.fullName}</h1><p>${f.email} · ${f.phone} · added ${date(f.createdAt)}</p></div>
+      <div style="display:flex;gap:6px;align-items:center">${fmStatusPill(f.status)}
+        <button class="btn" type="button" id="fm-resend">${f.status === 'active' ? 'Email a new sign-in code' : 'Resend invite'}</button>
+        ${me.role === 'owner' ? html`<button class="btn" type="button" id="fm-remove">Remove</button>` : ''}</div></div>
+    <div class="grid g2">
+      <div class="card"><h2>Property owner</h2>${r.landlord ? html`<dl class="kv"><dt>Name</dt><dd><a href="#/owners/${r.landlord.id}">${r.landlord.fullName}</a></dd><dt>Phone</dt><dd>${r.landlord.phone}</dd><dt>Email</dt><dd>${r.landlord.email}</dd></dl>` : html`<p class="muted">-</p>`}</div>
+      <div class="card"><h2>Payout account</h2>${f.payoutAccount ? html`<dl class="kv">
+        <dt>Bank</dt><dd>${f.payoutAccount.bankName}</dd><dt>Account</dt><dd class="mono">••••${f.payoutAccount.accountEnding}</dd>
+        <dt>Paid out</dt><dd>${PAYOUT_LABEL[f.payoutSchedule] || 'Daily'}</dd><dt>Verified</dt><dd>${date(f.bankVerifiedAt)}</dd></dl>`
+        : html`<p class="muted">Not set. Tenants can't pay a facility service charge until it is.</p>`}</div>
+    </div>
+    <h2 style="margin:22px 0 10px;font-size:17px">Common meters</h2>
+    ${r.commonMeters.length ? html`<div class="grid g2">${r.commonMeters.map((m) => html`<div>
+      <p class="muted" style="margin:0 0 6px"><a class="mono" href="#/meters/${m.meterId}">${m.meterId}</a> · ${m.address}</p>${commonCard(m.common)}</div>`)}</div>`
+      : html`<p class="muted">No common meters assigned.</p>`}
+    <h2 style="margin:22px 0 10px;font-size:17px">Tamper codes issued</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>When</th><th>Meter</th><th>Token</th><th>Reason</th><th>Delivery</th></tr></thead>
+      <tbody>${r.tamperTokens.length ? r.tamperTokens.map((t) => html`<tr>
+        <td>${dateTime(t.createdAt)}</td><td><a class="mono" href="#/meters/${t.meterId}">${t.meterId}</a></td><td class="mono">${fmtToken(t.token)}</td>
+        <td>${t.reason}</td><td>${humanize(t.delivery)}</td></tr>`) : html`<tr><td colspan="5" class="empty">None yet.</td></tr>`}</tbody>
+    </table></div>
+    <h2 style="margin:22px 0 10px;font-size:17px">Payments (common-meter power and facility charges)</h2>
+    <div class="table-wrap"><table><thead>${purchaseHead()}</thead><tbody>${purchaseRows(r.purchases)}</tbody></table></div>`);
+  main.querySelector('#fm-resend').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      await api(`/facility-managers/${f.id}/resend`, { method: 'POST' });
+      toast(`New code emailed to ${f.email}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      e.target.disabled = false;
+    }
+  };
+  const remove = main.querySelector('#fm-remove');
+  if (remove) remove.onclick = async () => {
+    if (!confirm(`Remove ${f.fullName} as facility manager? They are signed out and their common meters become unassigned. The owner is notified.`)) return;
+    try {
+      await api(`/facility-managers/${f.id}`, { method: 'DELETE' });
+      toast('Facility manager removed');
+      location.hash = '#/facility-managers';
+    } catch (err) {
+      toast(err.message, true);
+    }
+  };
 }
 
 // Meters
@@ -377,7 +483,7 @@ async function metersList(main, _x, state = { page: 1, search: '', mode: '', sta
       <thead><tr><th>Meter</th><th>Owner</th><th>Tenant</th><th>Mode</th><th>Status</th><th class="r">Spent</th><th>Last purchase</th></tr></thead>
       <tbody>${r.data.length ? r.data.map((m) => html`<tr class="link" data-href="#/meters/${m.meterId}">
         <td class="mono">${m.meterId}<div class="muted" style="font-family:var(--font)">${m.address}${m.apartment ? `, Apt ${m.apartment}` : ''}</div></td>
-        <td>${m.landlordName}</td><td>${[m.tenant.firstName, m.tenant.lastName].filter(Boolean).join(' ') || '-'}<div class="muted">${m.tenant.phone}</div></td>
+        <td>${m.landlordName}</td><td>${tenantCell(m)}</td>
         <td>${modePill(m.deliveryMode)} ${sourcesPill(m)}</td><td>${statusPill(m.status)} ${m.relayState.startsWith('disconnect') ? html`<span class="pill bad">Off</span>` : ''}</td>
         <td class="r num">${nairaWhole(m.spent)}</td><td>${date(m.lastPurchase)}</td></tr>`) : html`<tr><td colspan="7" class="empty">No meters match.</td></tr>`}</tbody>
     </table></div>`);
@@ -401,11 +507,12 @@ async function meterDetail(main, meterId) {
     <div class="page-head"><div><h1 class="mono" style="font-size:24px">${m.meterId}</h1><p>${m.address}${m.apartment ? `, Apt ${m.apartment}` : ''}</p></div>
       <div style="display:flex;gap:6px">${modePill(m.deliveryMode)} ${sourcesPill(m)} ${statusPill(m.status)}</div></div>
     <div class="grid g3">
-      <div class="card"><h2>Tenant</h2><dl class="kv">
+      ${r.common ? commonCard(r.common) : html`<div class="card"><h2>Tenant</h2><dl class="kv">
         <dt>Name</dt><dd>${[m.tenant.firstName, m.tenant.lastName].filter(Boolean).join(' ') || '-'}</dd>
         <dt>Phone</dt><dd>${m.tenant.phone}</dd><dt>Email</dt><dd>${m.tenant.email || '-'}</dd>
         <dt>Connected</dt><dd>${m.acceptedAt ? date(m.acceptedAt) : 'Not yet'}</dd>
-        <dt>Debt</dt><dd>${m.debt ? `${naira(m.debt)} · ${m.debtRecoveryPercent}% per purchase` : 'None'}</dd></dl></div>
+        <dt>Debt</dt><dd>${m.debt ? `${naira(m.debt)} · ${m.debtRecoveryPercent}% per purchase` : 'None'}</dd>
+        ${r.servedBy ? html`<dt>Common meter</dt><dd><a href="#/meters/${r.servedBy.meterId}">${r.servedBy.label}</a></dd>` : ''}</dl></div>`}
       <div class="card"><h2>Owner</h2>${r.landlord ? html`<dl class="kv"><dt>Name</dt><dd><a href="#/owners/${r.landlord.id}">${r.landlord.fullName}</a></dd><dt>Phone</dt><dd>${r.landlord.phone}</dd><dt>Email</dt><dd>${r.landlord.email}</dd></dl>` : html`<p class="muted">-</p>`}</div>
       <div class="card"><h2>Meter link</h2>${m.deliveryMode === 'manual' ? html`<p class="muted">Manual-token meter. It has no GPRS link, so there are no live readings.</p>` : live ? html`<dl class="kv">
         <dt>Connection</dt><dd>${live.online ? html`<span class="pill ok">Online</span>` : html`<span class="pill warn">Offline</span>`}</dd>

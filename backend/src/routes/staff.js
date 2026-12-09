@@ -18,6 +18,7 @@ import { asUpstream, GeniClient } from '../geni/client.js';
 import { geni, geniMode, refreshGeni } from '../geni/index.js';
 import { applyDualSource, dualSourceFields } from '../services/dual-source.js';
 import { notify } from '../services/notifications.js';
+import { commonDto, commonMeterFor } from '../services/facility.js';
 import { setPoDemo } from '../services/po-demo.js';
 import {
   SERVICE_KINDS, headEndTokenRecords, issueServiceToken, listServiceTokens, listSettingTasks, sendSettingTask,
@@ -28,6 +29,7 @@ import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/
 import { koboToNaira, pageParams, parse } from '../util/http.js';
 import { rateLimit } from '../util/rateLimit.js';
 import { landlordDto, meterDto } from './dto.js';
+import { fmDto, sendInvite } from './owner-facility.js';
 
 export const staffRoutes = Router();
 
@@ -167,7 +169,7 @@ staffRoutes.get('/landlords/:id', async (req, res) => {
   if (!Number.isInteger(id)) throw notFound('Property owner not found');
   const l = await db().get('SELECT * FROM landlords WHERE id = ?', id);
   if (!l) throw notFound('Property owner not found');
-  const [meters, purchases, totals] = await Promise.all([
+  const [meters, purchases, totals, fms] = await Promise.all([
     db().all("SELECT * FROM meters WHERE landlord_id = ? AND status != 'removed' ORDER BY id DESC", l.id),
     db().all('SELECT * FROM purchases WHERE landlord_id = ? ORDER BY id DESC LIMIT 30', l.id),
     db().get(
@@ -175,9 +177,15 @@ staffRoutes.get('/landlords/:id', async (req, res) => {
          COALESCE(SUM(units),0) units FROM purchases WHERE landlord_id = ? AND status = 'vended'`,
       l.id,
     ),
+    db().all(
+      `SELECT f.*, (SELECT COUNT(*) FROM meters m WHERE m.facility_manager_id = f.id AND m.status != 'removed') common_count
+       FROM facility_managers f WHERE f.landlord_id = ? AND f.status != 'removed' ORDER BY f.id`,
+      l.id,
+    ),
   ]);
   res.json({
     landlord: { ...landlordDto(l), createdAt: l.created_at },
+    facilityManagers: fms.map((f) => ({ ...fmDto(f), commonMeters: Number(f.common_count) })),
     totals: {
       purchases: totals.n,
       collected: koboToNaira(totals.collected),
@@ -240,12 +248,95 @@ staffRoutes.get('/meters/:meterId', async (req, res) => {
   } catch {
     /* head-end unreachable */
   }
+  let common = null;
+  let servedBy = null;
+  if (m.kind === 'common') {
+    common = await commonDto(m);
+  } else {
+    const c = await commonMeterFor(m);
+    if (c) servedBy = { meterId: c.meter_id, label: c.common_label || 'Common areas' };
+  }
   res.json({
     meter: meterDto(m),
     landlord: l ? { id: l.id, fullName: l.full_name, phone: l.phone, email: l.email } : null,
+    common,
+    servedBy,
     live,
     purchases: purchases.map(landlordPurchaseDto),
   });
+});
+
+// ---- Facility managers ---------------------------------------------------------------
+
+staffRoutes.get('/facility-managers', async (req, res) => {
+  const { pageSize, offset, page } = pageParams(req.query);
+  const q = searchTerm(req.query.search);
+  const where = "f.status != 'removed' AND (f.full_name ILIKE ? OR f.email ILIKE ? OR f.phone ILIKE ? OR l.full_name ILIKE ?)";
+  const rows = await db().all(
+    `SELECT f.*, l.full_name landlord_name,
+       (SELECT COUNT(*) FROM meters m WHERE m.facility_manager_id = f.id AND m.status != 'removed') common_count,
+       (SELECT COUNT(*) FROM tamper_tokens t WHERE t.fm_id = f.id) token_count,
+       (SELECT MAX(created_at) FROM tamper_tokens t WHERE t.fm_id = f.id) last_token
+     FROM facility_managers f JOIN landlords l ON l.id = f.landlord_id WHERE ${where} ORDER BY f.id DESC LIMIT ? OFFSET ?`,
+    q, q, q, q, pageSize, offset,
+  );
+  const { n } = await db().get(`SELECT COUNT(*) n FROM facility_managers f JOIN landlords l ON l.id = f.landlord_id WHERE ${where}`, q, q, q, q);
+  res.json({
+    data: rows.map((f) => ({
+      ...fmDto(f),
+      landlordId: f.landlord_id,
+      landlordName: f.landlord_name,
+      commonMeters: Number(f.common_count),
+      tamperCodes: Number(f.token_count),
+      lastTamperCode: f.last_token ?? null,
+    })),
+    page,
+    pageSize,
+    total: n,
+  });
+});
+
+async function staffFm(id) {
+  const fm = Number.isInteger(Number(id)) ? await db().get("SELECT * FROM facility_managers WHERE id = ? AND status != 'removed'", Number(id)) : null;
+  if (!fm) throw notFound('Facility manager not found');
+  return fm;
+}
+
+staffRoutes.get('/facility-managers/:id', async (req, res) => {
+  const fm = await staffFm(req.params.id);
+  const [l, commons, tokens, charges] = await Promise.all([
+    db().get('SELECT id, full_name, email, phone FROM landlords WHERE id = ?', fm.landlord_id),
+    db().all("SELECT * FROM meters WHERE facility_manager_id = ? AND status != 'removed' ORDER BY id", fm.id),
+    listServiceTokens({ fmId: fm.id }),
+    db().all('SELECT * FROM purchases WHERE fm_id = ? ORDER BY id DESC LIMIT 50', fm.id),
+  ]);
+  res.json({
+    facilityManager: { ...fmDto(fm), payoutSchedule: fm.payout_schedule ?? 'daily', bankVerifiedAt: fm.bank_verified_at ?? null },
+    landlord: l ? { id: l.id, fullName: l.full_name, email: l.email, phone: l.phone } : null,
+    commonMeters: await Promise.all(commons.map(async (m) => ({ ...meterDto(m), common: await commonDto(m) }))),
+    tamperTokens: tokens,
+    purchases: charges.map(landlordPurchaseDto),
+  });
+});
+
+// A new setup code by email (also how a facility manager who forgot their password gets back in).
+staffRoutes.post('/facility-managers/:id/resend', async (req, res) => {
+  const fm = await staffFm(req.params.id);
+  const l = await db().get('SELECT * FROM landlords WHERE id = ?', fm.landlord_id);
+  await sendInvite(l, fm);
+  res.json({ ok: true });
+});
+
+staffRoutes.delete('/facility-managers/:id', requireStaff({ role: 'owner' }), async (req, res) => {
+  const fm = await staffFm(req.params.id);
+  await db().run("UPDATE facility_managers SET status = 'removed', removed_at = ? WHERE id = ?", now(), fm.id);
+  await db().run('UPDATE meters SET facility_manager_id = NULL WHERE facility_manager_id = ?', fm.id);
+  await notify({
+    recipientType: 'landlord', recipientId: fm.landlord_id, kind: 'security',
+    title: 'Facility manager removed',
+    body: `smeter support removed ${fm.full_name} as your facility manager. Their common meters are now unassigned.`,
+  });
+  res.json({ ok: true });
 });
 
 // Turn a meter's second power source on or off for an owner (account owners only:
