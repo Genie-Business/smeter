@@ -24,6 +24,7 @@ class CommonSummaryCard extends StatelessWidget {
           Expanded(child: Text(info.label, style: SmeterText.title3())),
         ]),
         const SizedBox(height: Space.sm),
+        if (info.propertyName != null) KeyValueRow('Property', info.propertyName!),
         KeyValueRow('Flats served', '${info.servedCount}'),
         KeyValueRow('Occupied', '${info.occupiedCount} of ${info.servedCount} (${info.occupancyPercent.toStringAsFixed(0)}%)'),
         KeyValueRow('Facility manager', info.facilityManagerName ?? 'Not assigned'),
@@ -46,6 +47,15 @@ class CommonSummaryCard extends StatelessWidget {
             title: 'Waiting for the owner: ${info.proposedPlan!.label}',
             text: info.proposedPlan!.summary,
           ),
+        ],
+        if (info.ownerShares.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          Text('Owners’ monthly shares', style: SmeterText.caption()),
+          for (final x in info.ownerShares)
+            KeyValueRow(
+              '${x.owner} (${x.flats} flat${x.flats == 1 ? '' : 's'})',
+              x.due > 0 ? '${naira(x.monthly)} · owes ${naira(x.due)}' : naira(x.monthly),
+            ),
         ],
         if (info.levyTopUps > 0) ...[
           const SizedBox(height: Space.sm),
@@ -81,6 +91,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
   late final _levy = TextEditingController(text: _num(widget.initial?.levyPerKwh));
   late final _charge = TextEditingController(text: _num(widget.initial?.fmMonthlyCharge));
   late final _threshold = TextEditingController(text: _num(widget.initial?.thresholdPercent ?? 10));
+  late final _ownerMonthly = TextEditingController(text: _num(widget.initial?.ownerMonthly));
 
   static String _num(double? v) => v == null || v == 0 ? '' : (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
 
@@ -93,7 +104,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
 
   @override
   void dispose() {
-    for (final c in [_levy, _charge, _threshold]) {
+    for (final c in [_levy, _charge, _threshold, _ownerMonthly]) {
       c.dispose();
     }
     super.dispose();
@@ -103,6 +114,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
     final levy = double.tryParse(_levy.text.trim()) ?? 0;
     final charge = double.tryParse(_charge.text.trim()) ?? 0;
     final threshold = double.tryParse(_threshold.text.trim());
+    final ownerMonthly = double.tryParse(_ownerMonthly.text.trim()) ?? 0;
     String? problem;
     if ((_type == 'levy' || _type == 'mixed') && levy <= 0) problem = 'Enter the levy per kWh';
     if (_type == 'fm_charge' && charge <= 0) problem = 'Enter the monthly charge per flat';
@@ -111,7 +123,9 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
       showError(context, problem);
       return;
     }
-    Navigator.of(context).pop(CommonPlan(type: _type, levyPerKwh: levy, fmMonthlyCharge: charge, thresholdPercent: threshold));
+    Navigator.of(context).pop(
+      CommonPlan(type: _type, levyPerKwh: levy, fmMonthlyCharge: charge, thresholdPercent: threshold, ownerMonthly: ownerMonthly),
+    );
   }
 
   @override
@@ -150,6 +164,19 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: money,
                 decoration: const InputDecoration(labelText: 'Owner pays below this occupancy (%)', helperText: 'For example 10'),
+              ),
+            ],
+            if (_type == 'owner' || _type == 'mixed') ...[
+              const SizedBox(height: Space.md),
+              TextField(
+                controller: _ownerMonthly,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: money,
+                decoration: const InputDecoration(
+                  labelText: 'Monthly amount split between owners (₦, optional)',
+                  helperText: 'For properties with several owners: each pays a share by the flats they own',
+                  helperMaxLines: 2,
+                ),
               ),
             ],
             if (_type == 'fm_charge')

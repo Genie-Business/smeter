@@ -7,6 +7,7 @@ import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import '../facility/facility_data.dart';
 import '../facility/facility_widgets.dart';
+import 'properties_screens.dart';
 import 'landlord_actions.dart';
 import 'landlord_repository.dart';
 
@@ -87,8 +88,9 @@ class FacilityManagersScreen extends ConsumerWidget {
                             ),
                           );
                           if (ok != true) return;
-                          await ref.read(ownerFacilityRepositoryProvider).remove(fm.id);
+                          final done = await ref.read(ownerFacilityRepositoryProvider).remove(fm.id);
                           ref.invalidate(facilityManagersProvider);
+                          if (!done && context.mounted) showInfo(context, pendingApprovalMessage, icon: Icons.how_to_vote_outlined);
                         }
                       } catch (e) {
                         if (context.mounted) showError(context, e);
@@ -116,6 +118,7 @@ class _InviteSheet extends ConsumerStatefulWidget {
 }
 
 class _InviteSheetState extends ConsumerState<_InviteSheet> {
+  int? _propertyId;
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _phone = TextEditingController();
@@ -130,9 +133,11 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
 
   Future<void> _send() async {
     try {
-      await ref.read(ownerFacilityRepositoryProvider).invite(fullName: _name.text.trim(), email: _email.text.trim(), phone: _phone.text.trim());
+      final fm = await ref
+          .read(ownerFacilityRepositoryProvider)
+          .invite(fullName: _name.text.trim(), email: _email.text.trim(), phone: _phone.text.trim(), propertyId: _propertyId);
       if (!mounted) return;
-      showInfo(context, 'Invite emailed to ${_email.text.trim()}');
+      showInfo(context, fm == null ? pendingApprovalMessage : 'Invite emailed to ${_email.text.trim()}');
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -152,6 +157,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
       TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email address')),
       const SizedBox(height: Space.md),
       TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number')),
+      PropertyPicker(value: _propertyId, onChanged: (v) => setState(() => _propertyId = v), managedOnly: true),
       const SizedBox(height: Space.lg),
       BusyButton(label: 'Send invite', onPressed: _send),
     ]),
@@ -173,6 +179,7 @@ class _AddCommonMeterScreenState extends ConsumerState<AddCommonMeterScreen> {
   final _label = TextEditingController();
   final _served = <String>{};
   int? _fmId;
+  int? _propertyId;
   CommonPlan? _plan;
   bool _prefilled = false;
 
@@ -192,10 +199,17 @@ class _AddCommonMeterScreenState extends ConsumerState<AddCommonMeterScreen> {
         'label': _label.text.trim(),
         'servedMeterIds': _served.toList(),
         'facilityManagerId': ?_fmId,
+        'propertyId': ?_propertyId,
         if (_plan != null) 'plan': _plan!.toJson(),
       });
       ref.invalidate(metersProvider);
+      if (_propertyId != null) ref.invalidate(propertyDetailProvider(_propertyId!));
       if (!mounted) return;
+      if (m == null) {
+        showInfo(context, pendingApprovalMessage, icon: Icons.how_to_vote_outlined);
+        context.pop();
+        return;
+      }
       showInfo(context, '${m.title} added');
       context.pushReplacement('/landlord/common/${m.meterId}');
     } catch (e) {
@@ -210,8 +224,19 @@ class _AddCommonMeterScreenState extends ConsumerState<AddCommonMeterScreen> {
       _prefilled = true;
       if ((owner.address ?? '').isNotEmpty) _address.text = owner.address!;
     }
-    final meters = ref.watch(metersProvider).value?.where((m) => !m.isCommon).toList() ?? const <Meter>[];
-    final fms = ref.watch(facilityManagersProvider).value ?? const <FacilityManager>[];
+    // In a property, any owner's flats there can be served; otherwise the owner's own.
+    final flats = _propertyId == null
+        ? [
+            for (final m in ref.watch(metersProvider).value?.where((m) => !m.isCommon) ?? const <Meter>[])
+              (meterId: m.meterId, label: m.label, sub: '${m.tenantName} · ${m.status == 'active' ? 'occupied' : 'not occupied yet'}'),
+          ]
+        : [
+            for (final f in ref.watch(propertyDetailProvider(_propertyId!)).value?.flats ?? const <PropertyFlat>[])
+              (meterId: f.meterId, label: f.apartment.isEmpty ? 'Meter ${f.meterId}' : 'Apt ${f.apartment}', sub: '${f.owner} · ${f.occupied ? 'occupied' : 'not occupied yet'}'),
+          ];
+    final fms = (ref.watch(facilityManagersProvider).value ?? const <FacilityManager>[])
+        .where((f) => _propertyId == null || f.propertyId == null || f.propertyId == _propertyId)
+        .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Add a common meter')),
       bottomNavigationBar: SafeArea(
@@ -228,20 +253,29 @@ class _AddCommonMeterScreenState extends ConsumerState<AddCommonMeterScreen> {
             TextField(controller: _label, decoration: const InputDecoration(labelText: 'What it powers', hintText: 'Pool, security lights, lifts')),
             const SizedBox(height: Space.md),
             TextField(controller: _address, decoration: const InputDecoration(labelText: 'Property address')),
+            PropertyPicker(
+              value: _propertyId,
+              managedOnly: true,
+              onChanged: (v) => setState(() {
+                _propertyId = v;
+                _served.clear();
+                _fmId = null;
+              }),
+            ),
           ]),
         ),
         const SectionHeader('Flats it serves'),
-        if (meters.isEmpty)
+        if (flats.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
             child: Text('Add your tenants’ meters first; you can pick them later too.', style: SmeterText.small()),
           ),
-        for (final m in meters)
+        for (final m in flats)
           CheckboxListTile(
             value: _served.contains(m.meterId),
             onChanged: (v) => setState(() => v == true ? _served.add(m.meterId) : _served.remove(m.meterId)),
             title: Text(m.label, style: SmeterText.bodyStrong()),
-            subtitle: Text('${m.tenantName} · ${m.status == 'active' ? 'occupied' : 'not occupied yet'}'),
+            subtitle: Text(m.sub),
           ),
         const SectionHeader('Facility manager'),
         Padding(
@@ -282,12 +316,14 @@ class OwnerCommonMeterScreen extends ConsumerWidget {
 
   final String meterId;
 
-  Future<void> _run(BuildContext context, WidgetRef ref, Future<void> Function() action, String done) async {
+  Future<void> _run(BuildContext context, WidgetRef ref, Future<Object?> Function() action, String done) async {
     try {
-      await action();
+      final result = await action();
       ref.invalidate(ownerCommonMeterProvider(meterId));
       ref.invalidate(metersProvider);
-      if (context.mounted) showInfo(context, done);
+      // A null meter back means the other owners must approve it first.
+      final pending = result == null;
+      if (context.mounted) showInfo(context, pending ? pendingApprovalMessage : done, icon: pending ? Icons.how_to_vote_outlined : Icons.check_circle_rounded);
     } catch (e) {
       if (context.mounted) showError(context, e);
     }
@@ -315,15 +351,15 @@ class OwnerCommonMeterScreen extends ConsumerWidget {
               child: Row(children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => _run(context, ref, () => repo.decide(meterId, approve: false), 'Proposal rejected'),
+                    onPressed: () => _run(context, ref, () => repo.decide(meterId, approve: false), m.common.propertyId == null ? 'Proposal rejected' : 'Vote recorded'),
                     child: const Text('Reject'),
                   ),
                 ),
                 const SizedBox(width: Space.md),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => _run(context, ref, () => repo.decide(meterId, approve: true), 'Plan approved'),
-                    child: const Text('Approve plan'),
+                    onPressed: () => _run(context, ref, () => repo.decide(meterId, approve: true), m.common.propertyId == null ? 'Plan approved' : 'Vote recorded'),
+                    child: Text(m.common.propertyId == null ? 'Approve plan' : 'Vote to approve'),
                   ),
                 ),
               ]),
@@ -351,7 +387,7 @@ class OwnerCommonMeterScreen extends ConsumerWidget {
                   final picked = await showModalBottomSheet<Set<String>>(
                     context: context,
                     isScrollControlled: true,
-                    builder: (_) => _ServedPicker(initial: {for (final s in m.common.served) s.meterId}),
+                    builder: (_) => _ServedPicker(initial: {for (final s in m.common.served) s.meterId}, propertyId: m.common.propertyId),
                   );
                   if (picked != null && context.mounted) {
                     await _run(context, ref, () => repo.updateCommonMeter(meterId, {'servedMeterIds': picked.toList()}), 'Flats updated');
@@ -403,8 +439,9 @@ class OwnerCommonMeterScreen extends ConsumerWidget {
 }
 
 class _ServedPicker extends ConsumerStatefulWidget {
-  const _ServedPicker({required this.initial});
+  const _ServedPicker({required this.initial, this.propertyId});
   final Set<String> initial;
+  final int? propertyId;
 
   @override
   ConsumerState<_ServedPicker> createState() => _ServedPickerState();
@@ -415,7 +452,16 @@ class _ServedPickerState extends ConsumerState<_ServedPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final meters = ref.watch(metersProvider).value?.where((m) => !m.isCommon).toList() ?? const <Meter>[];
+    final pid = widget.propertyId;
+    final meters = pid == null
+        ? [
+            for (final m in ref.watch(metersProvider).value?.where((m) => !m.isCommon) ?? const <Meter>[])
+              (meterId: m.meterId, label: m.label, sub: m.status == 'active' ? 'Occupied' : 'Not occupied yet'),
+          ]
+        : [
+            for (final f in ref.watch(propertyDetailProvider(pid)).value?.flats ?? const <PropertyFlat>[])
+              (meterId: f.meterId, label: f.apartment.isEmpty ? 'Meter ${f.meterId}' : 'Apt ${f.apartment}', sub: '${f.owner} · ${f.occupied ? 'occupied' : 'not occupied yet'}'),
+          ];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
@@ -431,7 +477,7 @@ class _ServedPickerState extends ConsumerState<_ServedPicker> {
                   value: _picked.contains(m.meterId),
                   onChanged: (v) => setState(() => v == true ? _picked.add(m.meterId) : _picked.remove(m.meterId)),
                   title: Text(m.label),
-                  subtitle: Text(m.status == 'active' ? 'Occupied' : 'Not occupied yet'),
+                  subtitle: Text(m.sub),
                 ),
             ]),
           ),

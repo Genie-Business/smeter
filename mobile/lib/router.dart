@@ -10,6 +10,7 @@ import 'features/common/notifications_screen.dart';
 import 'features/common/support_screen.dart';
 import 'features/facility/fm_screens.dart';
 import 'features/landlord/facility_screens.dart';
+import 'features/landlord/properties_screens.dart';
 import 'features/landlord/landlord_account_screens.dart';
 import 'features/landlord/landlord_home_screen.dart';
 import 'features/landlord/meters_screens.dart';
@@ -200,6 +201,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/landlord/profile/edit', builder: (_, _) => const EditLandlordProfileScreen()),
       GoRoute(path: '/landlord/ledger', builder: (_, _) => const LedgerScreen()),
       GoRoute(path: '/landlord/facility-managers', builder: (_, _) => const FacilityManagersScreen()),
+      GoRoute(path: '/landlord/properties', builder: (_, _) => const PropertiesScreen()),
+      GoRoute(
+        path: '/landlord/properties/:id',
+        builder: (_, state) => PropertyScreen(id: int.parse(state.pathParameters['id']!)),
+      ),
       GoRoute(path: '/landlord/common/add', builder: (_, _) => const AddCommonMeterScreen()),
       GoRoute(
         path: '/landlord/common/:meterId',

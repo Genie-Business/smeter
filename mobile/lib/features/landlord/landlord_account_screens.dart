@@ -150,6 +150,12 @@ class LandlordProfileScreen extends ConsumerWidget {
                 ),
                 const Divider(indent: 60),
                 _NavRow(
+                  icon: Icons.home_work_outlined,
+                  label: 'Properties (several owners)',
+                  onTap: () => context.push('/landlord/properties'),
+                ),
+                const Divider(indent: 60),
+                _NavRow(
                   icon: Icons.engineering_outlined,
                   label: 'Facility managers',
                   onTap: () => context.push('/landlord/facility-managers'),

@@ -10,6 +10,7 @@ const { db } = await import('../src/db.js');
 const { accrueAllOwnerShares } = await import('../src/services/facility.js');
 const { sentEmails } = await import('../src/providers/email.js');
 const { resetRateLimits } = await import('../src/util/rateLimit.js');
+const { hashPassword } = await import('../src/auth/password.js');
 
 const COMMON = '47007000099';
 let api;
@@ -218,4 +219,19 @@ test('without a facility manager the common meter\'s tokens go to every owner; l
   assert.equal(d.property.flats, 5);
   assert.equal(d.commonMeters[0].common.servedMeters.length, 5);
   assert.equal((await api.call('GET', `/v1/landlord/properties/${propertyId}`, { token: owners.c })).status, 404);
+});
+
+test('the admin dashboard shows properties with owners, flats, common meters and decisions', async () => {
+  await db().run("INSERT INTO staff (email, name, password_hash, role) VALUES (?, ?, ?, 'editor')", 'ed@palm.test', 'Ed', await hashPassword('editor-password-1'));
+  resetRateLimits();
+  const staff = (await api.call('POST', '/v1/staff/login', { body: { email: 'ed@palm.test', password: 'editor-password-1' } })).body.token;
+  const list = await api.call('GET', '/v1/staff/properties?search=palm', { token: staff });
+  assert.equal(list.status, 200, list.text);
+  assert.equal(list.body.data[0].managerName, 'Ada Manager');
+  assert.equal(list.body.data[0].owners, 2);
+  const one = await api.call('GET', `/v1/staff/properties/${propertyId}`, { token: staff });
+  assert.equal(one.status, 200, one.text);
+  assert.equal(one.body.flats.length, 5);
+  assert.equal(one.body.commonMeters[0].meterId, COMMON);
+  assert.ok(one.body.changes.some((c) => c.status === 'rejected'));
 });

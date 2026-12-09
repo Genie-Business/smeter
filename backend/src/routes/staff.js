@@ -19,6 +19,7 @@ import { geni, geniMode, refreshGeni } from '../geni/index.js';
 import { applyDualSource, dualSourceFields } from '../services/dual-source.js';
 import { notify } from '../services/notifications.js';
 import { commonDto, commonMeterFor } from '../services/facility.js';
+import { changeDto, propertyDto } from '../services/properties.js';
 import { setPoDemo } from '../services/po-demo.js';
 import {
   SERVICE_KINDS, headEndTokenRecords, issueServiceToken, listServiceTokens, listSettingTasks, sendSettingTask,
@@ -263,6 +264,58 @@ staffRoutes.get('/meters/:meterId', async (req, res) => {
     servedBy,
     live,
     purchases: purchases.map(landlordPurchaseDto),
+  });
+});
+
+// ---- Properties with several owners ---------------------------------------------------
+
+staffRoutes.get('/properties', async (req, res) => {
+  const { pageSize, offset, page } = pageParams(req.query);
+  const q = searchTerm(req.query.search);
+  const where = '(p.name ILIKE ? OR p.address ILIKE ? OR l.full_name ILIKE ?)';
+  const rows = await db().all(
+    `SELECT p.*, l.full_name manager_name,
+       (SELECT COUNT(*) FROM property_owners o WHERE o.property_id = p.id AND o.status = 'active') owners,
+       (SELECT COUNT(*) FROM meters m WHERE m.property_id = p.id AND m.kind = 'tenant' AND m.status != 'removed') flats,
+       (SELECT COUNT(*) FROM meters m WHERE m.property_id = p.id AND m.kind = 'common' AND m.status != 'removed') commons,
+       (SELECT COUNT(*) FROM property_changes c WHERE c.property_id = p.id AND c.status = 'pending') pending
+     FROM properties p JOIN landlords l ON l.id = p.manager_id WHERE ${where} ORDER BY p.id DESC LIMIT ? OFFSET ?`,
+    q, q, q, pageSize, offset,
+  );
+  const { n } = await db().get(`SELECT COUNT(*) n FROM properties p JOIN landlords l ON l.id = p.manager_id WHERE ${where}`, q, q, q);
+  res.json({
+    data: rows.map((p) => ({
+      id: p.id, name: p.name, address: p.address, createdAt: p.created_at, managerId: p.manager_id, managerName: p.manager_name,
+      owners: Number(p.owners), flats: Number(p.flats), commonMeters: Number(p.commons), pendingChanges: Number(p.pending),
+    })),
+    page,
+    pageSize,
+    total: n,
+  });
+});
+
+staffRoutes.get('/properties/:id', async (req, res) => {
+  const p = Number.isInteger(Number(req.params.id)) ? await db().get('SELECT * FROM properties WHERE id = ?', Number(req.params.id)) : null;
+  if (!p) throw notFound('Property not found');
+  const [flats, commons, fms, changes, manager] = await Promise.all([
+    db().all(
+      `SELECT m.*, l.full_name landlord_name FROM meters m JOIN landlords l ON l.id = m.landlord_id
+       WHERE m.property_id = ? AND m.kind = 'tenant' AND m.status != 'removed' ORDER BY l.full_name, m.apartment`,
+      p.id,
+    ),
+    db().all("SELECT * FROM meters WHERE property_id = ? AND kind = 'common' AND status != 'removed' ORDER BY id", p.id),
+    db().all("SELECT * FROM facility_managers WHERE property_id = ? AND status != 'removed' ORDER BY id", p.id),
+    db().all('SELECT * FROM property_changes WHERE property_id = ? ORDER BY id DESC LIMIT 50', p.id),
+    db().get('SELECT id, full_name FROM landlords WHERE id = ?', p.manager_id),
+  ]);
+  const ownerIds = new Map((await db().all("SELECT id, landlord_id FROM property_owners WHERE property_id = ? AND status != 'removed'", p.id)).map((o) => [o.id, o.landlord_id]));
+  const dto = await propertyDto(p, null);
+  res.json({
+    property: { ...dto, owners: dto.owners.map((o) => ({ ...o, landlordId: ownerIds.get(o.id) ?? null })), manager: manager ? { id: manager.id, fullName: manager.full_name } : null, createdAt: p.created_at },
+    flats: flats.map((m) => ({ ...meterDto(m), landlordId: m.landlord_id, landlordName: m.landlord_name })),
+    commonMeters: await Promise.all(commons.map(async (m) => ({ ...meterDto(m), common: await commonDto(m) }))),
+    facilityManagers: fms.map(fmDto),
+    changes: await Promise.all(changes.map((c) => changeDto(c))),
   });
 });
 

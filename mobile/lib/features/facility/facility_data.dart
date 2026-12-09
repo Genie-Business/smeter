@@ -16,7 +16,8 @@ class FacilityManager {
       status = j['status'] as String? ?? 'invited',
       payoutBank = (j['payoutAccount'] as Map?)?['bankName'] as String?,
       payoutEnding = (j['payoutAccount'] as Map?)?['accountEnding'] as String?,
-      payoutSchedule = j['payoutSchedule'] as String? ?? 'daily';
+      payoutSchedule = j['payoutSchedule'] as String? ?? 'daily',
+      propertyId = j['propertyId'] as int?;
 
   final int id;
   final String fullName;
@@ -28,6 +29,7 @@ class FacilityManager {
   final String? payoutBank;
   final String? payoutEnding;
   final String payoutSchedule;
+  final int? propertyId;
   bool get hasPayout => payoutBank != null;
 }
 
@@ -50,6 +52,12 @@ class CommonMeter {
   String get title => common.label;
 }
 
+/// In a property with several owners, a change can wait for the other owners' approval.
+const pendingApprovalMessage = 'Sent to the other owners. It takes effect once owners of more than half the flats approve.';
+
+bool _pending(Map<String, dynamic> r) => r['pending'] == true;
+CommonMeter? _meterOrPending(Map<String, dynamic> r) => _pending(r) ? null : CommonMeter.fromJson(_m(r['meter']));
+
 class OwnerFacilityRepository {
   OwnerFacilityRepository(this._api);
   final ApiClient _api;
@@ -59,14 +67,21 @@ class OwnerFacilityRepository {
           .map((f) => FacilityManager.fromJson(_m(f)))
           .toList();
 
-  Future<FacilityManager> invite({required String fullName, required String email, required String phone}) async =>
-      FacilityManager.fromJson(
-        _m((await _api.post('/v1/landlord/facility-managers', {'fullName': fullName, 'email': email, 'phone': phone}))['facilityManager']),
-      );
+  /// Null when it went to the property's owners for approval.
+  Future<FacilityManager?> invite({required String fullName, required String email, required String phone, int? propertyId}) async {
+    final r = await _api.post('/v1/landlord/facility-managers', {
+      'fullName': fullName,
+      'email': email,
+      'phone': phone,
+      'propertyId': ?propertyId,
+    });
+    return _pending(r) ? null : FacilityManager.fromJson(_m(r['facilityManager']));
+  }
 
   Future<void> resendInvite(int id) => _api.post('/v1/landlord/facility-managers/$id/resend');
 
-  Future<void> remove(int id) => _api.delete('/v1/landlord/facility-managers/$id');
+  /// False when it went to the property's owners for approval.
+  Future<bool> remove(int id) async => !_pending(await _api.delete('/v1/landlord/facility-managers/$id'));
 
   Future<List<CommonMeter>> commonMeters() async =>
       ((await _api.get('/v1/landlord/common-meters'))['commonMeters'] as List).map((m) => CommonMeter.fromJson(_m(m))).toList();
@@ -74,14 +89,15 @@ class OwnerFacilityRepository {
   Future<CommonMeter> commonMeter(String meterId) async =>
       CommonMeter.fromJson(_m((await _api.get('/v1/landlord/common-meters/$meterId'))['meter']));
 
-  Future<CommonMeter> addCommonMeter(Map<String, dynamic> body) async =>
-      CommonMeter.fromJson(_m((await _api.post('/v1/landlord/common-meters', body))['meter']));
+  // These return null when the change went to the property's owners for approval.
+  Future<CommonMeter?> addCommonMeter(Map<String, dynamic> body) async =>
+      _meterOrPending(await _api.post('/v1/landlord/common-meters', body));
 
-  Future<CommonMeter> updateCommonMeter(String meterId, Map<String, dynamic> body) async =>
-      CommonMeter.fromJson(_m((await _api.patch('/v1/landlord/common-meters/$meterId', body))['meter']));
+  Future<CommonMeter?> updateCommonMeter(String meterId, Map<String, dynamic> body) async =>
+      _meterOrPending(await _api.patch('/v1/landlord/common-meters/$meterId', body));
 
-  Future<CommonMeter> setPlan(String meterId, CommonPlan plan) async =>
-      CommonMeter.fromJson(_m((await _api.put('/v1/landlord/common-meters/$meterId/plan', plan.toJson()))['meter']));
+  Future<CommonMeter?> setPlan(String meterId, CommonPlan plan) async =>
+      _meterOrPending(await _api.put('/v1/landlord/common-meters/$meterId/plan', plan.toJson()));
 
   Future<CommonMeter> decide(String meterId, {required bool approve}) async => CommonMeter.fromJson(
     _m((await _api.post('/v1/landlord/common-meters/$meterId/plan/${approve ? 'approve' : 'reject'}'))['meter']),

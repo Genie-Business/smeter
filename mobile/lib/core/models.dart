@@ -139,13 +139,14 @@ class Quote {
 
 /// How a common meter's power is paid for. type: levy | owner | fm_charge | mixed.
 class CommonPlan {
-  const CommonPlan({required this.type, this.levyPerKwh = 0, this.fmMonthlyCharge = 0, this.thresholdPercent});
+  const CommonPlan({required this.type, this.levyPerKwh = 0, this.fmMonthlyCharge = 0, this.thresholdPercent, this.ownerMonthly = 0});
 
   CommonPlan.fromJson(Map<String, dynamic> j)
     : type = j['type'] as String? ?? 'owner',
       levyPerKwh = _d(j['levyPerKwh']) ?? 0,
       fmMonthlyCharge = _d(j['fmMonthlyCharge']) ?? 0,
-      thresholdPercent = _d(j['thresholdPercent']);
+      thresholdPercent = _d(j['thresholdPercent']),
+      ownerMonthly = _d(j['ownerMonthly']) ?? 0;
 
   static CommonPlan? from(Object? j) => j is Map ? CommonPlan.fromJson(Map<String, dynamic>.from(j)) : null;
 
@@ -153,6 +154,9 @@ class CommonPlan {
   final double levyPerKwh;
   final double fmMonthlyCharge;
   final double? thresholdPercent;
+
+  /// Several owners: the common meter's monthly power, split between them by flats.
+  final double ownerMonthly;
 
   static const labels = {
     'levy': 'Spread per kWh across tenants',
@@ -167,8 +171,11 @@ class CommonPlan {
   String get summary => switch (type) {
     'levy' => '₦${_money(levyPerKwh)} per kWh on tenants’ purchases',
     'fm_charge' => '₦${_money(fmMonthlyCharge)} a month per occupied flat, paid to the facility manager',
-    'mixed' => 'Owner pays below ${_money(thresholdPercent ?? 0)}% occupancy; ₦${_money(levyPerKwh)} per kWh at or above it',
-    _ => 'The owner buys the common meter’s tokens',
+    'mixed' => 'Owner pays below ${_money(thresholdPercent ?? 0)}% occupancy; ₦${_money(levyPerKwh)} per kWh at or above it'
+        '${ownerMonthly > 0 ? ' (₦${_money(ownerMonthly)} a month split between owners)' : ''}',
+    _ => ownerMonthly > 0
+        ? '₦${_money(ownerMonthly)} a month, split between the owners by flats'
+        : 'The owner buys the common meter’s tokens',
   };
 
   Map<String, dynamic> toJson() => {
@@ -176,6 +183,7 @@ class CommonPlan {
     if (type == 'levy' || type == 'mixed') 'levyPerKwh': levyPerKwh,
     if (type == 'fm_charge') 'fmMonthlyCharge': fmMonthlyCharge,
     if (type == 'mixed') 'thresholdPercent': thresholdPercent,
+    if ((type == 'owner' || type == 'mixed') && ownerMonthly > 0) 'ownerMonthly': ownerMonthly,
   };
 }
 
@@ -199,7 +207,13 @@ class CommonInfo {
       paidBy = j['paidBy'] as String? ?? 'not set',
       levyTopUps = ((j['last30Days'] as Map?)?['levyTopUps'] as num? ?? 0).toInt(),
       levyAmount = _d((j['last30Days'] as Map?)?['amount']) ?? 0,
-      levyUnits = _d((j['last30Days'] as Map?)?['units']) ?? 0;
+      levyUnits = _d((j['last30Days'] as Map?)?['units']) ?? 0,
+      propertyId = (j['property'] as Map?)?['id'] as int?,
+      propertyName = (j['property'] as Map?)?['name'] as String?,
+      ownerShares = [
+        for (final x in (j['ownerShares'] as List? ?? const []))
+          (owner: (x as Map)['owner'] as String? ?? '', flats: (x['flats'] as num? ?? 0).toInt(), monthly: _d(x['monthly']) ?? 0, due: _d(x['due']) ?? 0),
+      ];
 
   final String label;
   final List<({String meterId, String apartment, bool occupied})> served;
@@ -218,6 +232,13 @@ class CommonInfo {
   final int levyTopUps;
   final double levyAmount;
   final double levyUnits;
+
+  /// The property (several owners) this common meter belongs to, if any.
+  final int? propertyId;
+  final String? propertyName;
+
+  /// Each owner's monthly share and what they still owe (owner-pays split by flats).
+  final List<({String owner, int flats, double monthly, double due})> ownerShares;
 }
 
 /// What a tenant sees about the common meter that serves their flat.
