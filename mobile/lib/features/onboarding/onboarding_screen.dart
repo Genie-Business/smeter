@@ -128,42 +128,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           // Progress ring + next arrow sits in the wave's bump.
           Positioned(
-            top: panelTop + 8,
+            top: panelTop + 6,
             left: 0,
             right: 0,
             child: Center(
-              child: Semantics(
-                button: true,
-                label: last ? 'Finish' : 'Next',
-                child: GestureDetector(
-                  onTap: _next,
-                  child: SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(end: (_index + 1) / _slides.length),
-                          duration: const Duration(milliseconds: 380),
-                          builder: (_, v, _) => CircularProgressIndicator(
-                            value: v,
-                            strokeWidth: 3,
-                            color: SmeterColors.green,
-                            backgroundColor: Colors.white24,
-                          ),
-                        ),
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                          child: const Icon(Icons.chevron_right_rounded, color: SmeterColors.navy),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              child: OnboardingNextButton(progress: (_index + 1) / _slides.length, last: last, onTap: _next),
             ),
           ),
           SafeArea(
@@ -226,4 +195,69 @@ class _WaveClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+
+/// The round "next" button: a white disc with a purple arrow, inside a ring that
+/// fills as the slides go by. On the last slide the arrow turns into a check.
+class OnboardingNextButton extends StatelessWidget {
+  const OnboardingNextButton({super.key, required this.progress, required this.last, required this.onTap});
+
+  final double progress;
+  final bool last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: last ? 'Finish' : 'Next',
+    child: GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.expand(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: progress),
+                duration: const Duration(milliseconds: 380),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, _) => CircularProgressIndicator(
+                  value: v,
+                  strokeWidth: 3,
+                  strokeCap: StrokeCap.round,
+                  color: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.25),
+                ),
+              ),
+            ),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 3))],
+              ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                transitionBuilder: (child, a) => ScaleTransition(
+                  scale: a,
+                  child: RotationTransition(turns: Tween(begin: -0.25, end: 0.0).animate(a), child: child),
+                ),
+                child: Icon(
+                  last ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                  key: ValueKey(last),
+                  size: 24,
+                  color: SmeterColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
