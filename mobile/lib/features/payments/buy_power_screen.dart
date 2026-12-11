@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import 'checkout.dart';
@@ -167,7 +168,9 @@ class _BuyPowerScreenState extends State<BuyPowerScreen> {
       padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.xl),
       children: [
         Text(widget.subtitle, style: SmeterText.small()),
-        const SizedBox(height: Space.xxxl),
+        const SizedBox(height: Space.lg),
+        const Center(child: Art3D(Art.bolt, size: 84, float: true)),
+        const SizedBox(height: Space.sm),
         Text('How much power?', textAlign: TextAlign.center, style: SmeterText.title3(color: SmeterColors.inkSoft)),
         const SizedBox(height: Space.sm),
         // ₦ sits right beside the figure, and the pair stays centred as it grows.
@@ -239,6 +242,8 @@ class _BuyPowerScreenState extends State<BuyPowerScreen> {
         AppCard(
           padding: const EdgeInsets.all(Space.xl),
           child: Column(children: [
+            const Art3D(Art.bolt, size: 64),
+            const SizedBox(height: Space.sm),
             Text('YOU GET', style: SmeterText.overline()),
             const SizedBox(height: Space.xs),
             Text('${units(kwhOut)} kWh', style: SmeterText.display(color: SmeterColors.primary)),

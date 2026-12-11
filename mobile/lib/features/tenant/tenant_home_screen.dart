@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import 'live_display.dart';
@@ -20,7 +21,7 @@ class TenantHomeScreen extends ConsumerWidget {
     return Scaffold(
       body: AsyncBody<TenantDashboard>(
         value: dash,
-        skeleton: const SkeletonList(),
+        skeleton: const SafeArea(child: SkeletonList()),
         data: (d) {
           final t = d.tenant;
           return HeroScaffold(
@@ -44,6 +45,16 @@ class TenantHomeScreen extends ConsumerWidget {
             ]),
             children: [
               _HeroCard(dash: d, onBuy: () => openBuyPower(context, ref, t)),
+              const SizedBox(height: Space.md),
+              AppCard(
+                padding: const EdgeInsets.symmetric(vertical: Space.lg, horizontal: Space.sm),
+                child: Row(children: [
+                  QuickAction(art: Art.key, label: 'My tokens', onTap: () => context.go('/tenant/recent')),
+                  QuickAction(art: Art.chart, label: 'Usage', onTap: () => context.go('/tenant/usage')),
+                  QuickAction(art: Art.bell, label: 'Alerts', onTap: () => context.push('/tenant/notifications')),
+                  QuickAction(art: Art.headset, label: 'Help', onTap: () => context.push('/support')),
+                ]),
+              ),
               const AnnouncementBanner(tenant: true),
               if (t.relayState == 'disconnected')
                 const InfoBanner(
@@ -174,24 +185,33 @@ class _HeroCard extends StatelessWidget {
               ),
             ]),
           ] else
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.sm),
-              child: Text('Buy power and your token appears here, ready to type into your meter remote.',
-                  style: SmeterText.small()),
-            ),
+            Row(children: [
+              Expanded(
+                child: Text('Buy power and your token appears here, ready to type into your meter remote.',
+                    style: SmeterText.small()),
+              ),
+              const Art3D(Art.key, size: 84),
+            ]),
         ] else ...[
           Row(children: [
-            Text('ESTIMATED UNITS LEFT', style: SmeterText.overline()),
-            const Spacer(),
-            const Icon(Icons.info_outline_rounded, size: 16, color: SmeterColors.muted),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('ESTIMATED UNITS LEFT', style: SmeterText.overline()),
+                const SizedBox(height: Space.sm),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                    Text(units(dash.points), style: SmeterText.display(color: SmeterColors.primary).copyWith(fontSize: 44)),
+                    const SizedBox(width: 6),
+                    Text('kWh', style: SmeterText.title3(color: SmeterColors.muted)),
+                  ]),
+                ),
+              ]),
+            ),
+            const Art3D(Art.meter, size: 96, float: true),
           ]),
           const SizedBox(height: Space.sm),
-          Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Text(units(dash.points), style: SmeterText.display(color: SmeterColors.primary)),
-            const SizedBox(width: 6),
-            Text('kWh', style: SmeterText.title3(color: SmeterColors.muted)),
-          ]),
-          const SizedBox(height: 4),
           Text('Bought minus what your meter has used. Updates as readings arrive.', style: SmeterText.caption()),
           // Dual-source meter with the second supply sold prepaid: its own balance.
           if (t.prepaidSourceB != null && dash.pointsB != null) ...[

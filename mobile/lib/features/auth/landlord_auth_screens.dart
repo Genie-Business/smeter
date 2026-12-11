@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
+import '../../theme/smeter_theme.dart';
 import 'auth_card.dart';
 import 'auth_repository.dart';
 
@@ -50,9 +52,11 @@ class _LandlordRegisterScreenState extends ConsumerState<LandlordRegisterScreen>
   @override
   Widget build(BuildContext context) {
     return AuthCardScaffold(
+      art: Art.building,
+      title: 'Create your account',
+      subtitle: 'For property owners. It takes about a minute.',
       onBack: () => context.pop(),
       children: [
-        const AuthHeadline('Create your\nproperty owner account'),
         Form(
           key: _form,
           child: AutofillGroup(
@@ -108,11 +112,10 @@ class _LandlordRegisterScreenState extends ConsumerState<LandlordRegisterScreen>
           ),
         ),
         const SizedBox(height: 24),
-        BusyButton(label: 'Get Started', onPressed: _submit),
-        const OrDivider(),
+        BusyButton(label: 'Create account', onPressed: _submit),
         AuthSwitchLink(
           prompt: 'Already registered?',
-          action: 'Login',
+          action: 'Log in',
           onTap: () => context.pushReplacement('/landlord/login'),
         ),
       ],
@@ -152,9 +155,11 @@ class _LandlordLoginScreenState extends ConsumerState<LandlordLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthCardScaffold(
+      art: Art.building,
+      title: 'Welcome back',
+      subtitle: 'Log in to your property owner account.',
       onBack: () => context.pop(),
       children: [
-        const AuthHeadline('Welcome back'),
         Form(
           key: _form,
           child: AutofillGroup(
@@ -190,11 +195,10 @@ class _LandlordLoginScreenState extends ConsumerState<LandlordLoginScreen> {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(onPressed: () => context.push('/password/forgot'), child: const Text('Retrieve Account')),
+          child: TextButton(onPressed: () => context.push('/password/forgot'), child: const Text('Forgot password?')),
         ),
         const SizedBox(height: 8),
-        BusyButton(label: 'Login', onPressed: _submit),
-        const OrDivider(),
+        BusyButton(label: 'Log in', onPressed: _submit),
         AuthSwitchLink(
           prompt: 'Don’t have an account?',
           action: 'Register',
@@ -269,15 +273,17 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthCardScaffold(
+      art: _step == 2 ? Art.key : Art.shield,
+      title: const ['Forgot password?', 'Enter the code', 'Set a new password'][_step],
+      subtitle: switch (_step) {
+        0 => 'Enter your email or phone number and we’ll email you a 6-digit code.',
+        1 => 'We emailed it to $_sentTo. It expires in 5 minutes.',
+        _ => 'Use at least 8 characters.',
+      },
+      showLegal: false,
       onBack: () => _step == 0 ? context.pop() : setState(() => _step -= 1),
       children: switch (_step) {
         0 => [
-          const AuthHeadline('Retrieve your account'),
-          const Text(
-            "Enter the email or phone number on your account. We'll email you a 6-digit code.",
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 18),
           TextField(
             controller: _phone,
             keyboardType: TextInputType.emailAddress,
@@ -288,21 +294,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           BusyButton(label: 'Send code', onPressed: _send),
         ],
         1 => [
-          const AuthHeadline('Enter the code'),
-          Text('We emailed a 6-digit code to $_sentTo. It expires in 5 minutes. Check your spam folder if you can’t see it.', textAlign: TextAlign.center),
-          const SizedBox(height: 18),
           OtpField(controller: _code, onCompleted: (_) => _verify()),
           const SizedBox(height: 20),
           BusyButton(label: 'Verify', onPressed: _verify),
           TextButton(onPressed: _send, child: const Text('Resend code')),
+          Text('Can’t see it? Check your spam folder.', textAlign: TextAlign.center, style: SmeterText.small()),
         ],
         _ => [
-          const AuthHeadline('Set a new password'),
           TextField(
             controller: _password,
             obscureText: true,
             autofillHints: const [AutofillHints.newPassword],
-            decoration: const InputDecoration(labelText: 'New password', helperText: 'At least 8 characters'),
+            decoration: const InputDecoration(labelText: 'New password'),
           ),
           const SizedBox(height: 20),
           BusyButton(label: 'Save password', onPressed: _reset),

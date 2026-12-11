@@ -19,6 +19,7 @@ import 'features/tenant/tenant_home_screen.dart';
 import 'features/tenant/tenant_profile_screen.dart';
 import 'features/tenant/tenant_recent_screens.dart';
 import 'features/tenant/usage_screen.dart';
+import 'shared/art3d.dart';
 import 'shared/widgets.dart';
 import 'theme/smeter_theme.dart';
 
@@ -82,8 +83,15 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: SmeterColors.primary,
-    body: Center(
-      child: Text('smeter', style: SmeterText.wordmark(size: 52, color: Colors.white)),
+    body: SizedBox.expand(
+      child: BrandBackdrop(
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Art3D(Art.bolt, size: 110, float: true),
+            Text('smeter', style: SmeterText.wordmark(size: 52, color: Colors.white)),
+          ]),
+        ),
+      ),
     ),
   );
 }

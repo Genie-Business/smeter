@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import '../tenant/live_display.dart' show PowerOptionBanner;
@@ -53,13 +54,13 @@ class _MetersScreenState extends ConsumerState<MetersScreen> {
             builder: (ctx) => SafeArea(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(
-                  leading: const Icon(Icons.home_work_outlined, color: SmeterColors.primary),
+                  leading: const ArtTile(Art.meter),
                   title: Text('A tenant’s meter', style: SmeterText.bodyStrong()),
                   subtitle: const Text('For a flat; the tenant buys power for it'),
                   onTap: () => Navigator.pop(ctx, 'tenant'),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.pool_rounded, color: SmeterColors.primary),
+                  leading: const ArtTile(Art.common),
                   title: Text('A common meter', style: SmeterText.bodyStrong()),
                   subtitle: const Text('Shared areas: pool, security lights, lifts'),
                   onTap: () => Navigator.pop(ctx, 'common'),
@@ -162,21 +163,12 @@ class _MeterCardRow extends StatelessWidget {
     return AppCard(
       onTap: () => context.push(m.isCommon ? '/landlord/common/${m.meterId}' : '/landlord/meters/${m.meterId}'),
       child: Row(children: [
-        Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: SmeterColors.primarySoft, borderRadius: BorderRadius.circular(Radii.md)),
-          child: m.isCommon
-              ? const Icon(Icons.pool_rounded, color: SmeterColors.primary)
-              : Text(m.apartment.isEmpty ? '#' : m.apartment,
-                  style: SmeterText.title3(color: SmeterColors.primary), maxLines: 1, overflow: TextOverflow.clip),
-        ),
+        ArtTile(m.isCommon ? Art.common : Art.meter, size: 60),
         const SizedBox(width: Space.md),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(m.isCommon ? (m.commonLabel ?? 'Common meter') : m.tenantName, style: SmeterText.bodyStrong()),
-            Text('Meter ${m.meterId}', style: SmeterText.caption()),
+            Text([if (!m.isCommon && m.apartment.isNotEmpty) 'Apt ${m.apartment}', 'Meter ${m.meterId}'].join(' · '), style: SmeterText.caption()),
             const SizedBox(height: Space.sm),
             Wrap(spacing: 6, runSpacing: 6, children: [
               Pill(statusLabel, tone: statusTone),
@@ -463,6 +455,7 @@ class _AddMeterScreenState extends ConsumerState<AddMeterScreen> {
       body: Form(
         key: _form,
         child: ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
+          const ScreenIntro(Art.meter, 'Enter the meter’s details and who lives there. They can then buy power with the meter number.'),
           const SectionHeader('Meter'),
           AppCard(
             child: Column(children: [

@@ -9,6 +9,7 @@ import '../core/app_content.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../theme/smeter_theme.dart';
+import 'art3d.dart';
 
 // Feedback
 void showError(BuildContext context, Object error) {
@@ -21,7 +22,11 @@ void showError(BuildContext context, Object error) {
       content: Row(children: [
         const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
         const SizedBox(width: 10),
-        Expanded(child: Text(error is ApiException ? error.message : 'Something went wrong. Please try again.')),
+        Expanded(child: Text(switch (error) {
+        ApiException(:final message) => message,
+        final String message => message,
+        _ => 'Something went wrong. Please try again.',
+      })),
       ]),
     ));
 }
@@ -99,7 +104,7 @@ class ErrorState extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Space.xxxl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const _IconBubble(icon: Icons.cloud_off_rounded, color: SmeterColors.muted, bg: SmeterColors.line),
+          const Art3D(Art.offline, size: 120),
           const SizedBox(height: Space.lg),
           Text("Couldn't load this", style: SmeterText.title3()),
           const SizedBox(height: Space.xs),
@@ -127,7 +132,10 @@ class EmptyState extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.xxxl, vertical: 36),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        _IconBubble(icon: icon, color: SmeterColors.primary, bg: SmeterColors.primarySoft),
+        if (artForIcon(icon) case final art?)
+          Art3D(art, size: 120)
+        else
+          _IconBubble(icon: icon, color: SmeterColors.primary, bg: SmeterColors.primarySoft),
         const SizedBox(height: Space.lg),
         Text(title, textAlign: TextAlign.center, style: SmeterText.title3()),
         if (message != null) ...[
@@ -251,10 +259,12 @@ class HeroScaffold extends StatelessWidget {
       padding: EdgeInsets.zero,
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        Container(
-          decoration: const BoxDecoration(gradient: SmeterColors.heroGradient),
-          padding: EdgeInsets.fromLTRB(Space.xl, top + Space.lg, Space.xl, overlap + Space.lg),
-          child: header,
+        BrandBackdrop(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(Radii.xl)),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(Space.xl, top + Space.lg, Space.xl, overlap + Space.lg),
+            child: header,
+          ),
         ),
         Transform.translate(
           offset: Offset(0, -overlap),
@@ -283,7 +293,7 @@ class PageTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: SmeterText.title1()),
+              Text(title, style: SmeterText.title1().copyWith(fontSize: 28)),
               if (subtitle != null) ...[const SizedBox(height: 2), Text(subtitle!, style: SmeterText.small())],
             ]),
           ),
@@ -316,7 +326,11 @@ class AppCard extends StatelessWidget {
       padding: margin,
       child: Material(
         color: color,
+        elevation: 6,
+        shadowColor: const Color(0x332A0A33),
+        surfaceTintColor: Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.lg),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(Radii.lg),
@@ -324,8 +338,7 @@ class AppCard extends StatelessWidget {
             padding: padding,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(Radii.lg),
-              border: Border.all(color: borderColor),
-              boxShadow: const [BoxShadow(color: Color(0x0F2A0A33), blurRadius: 18, offset: Offset(0, 6))],
+              border: borderColor == SmeterColors.line ? null : Border.all(color: borderColor),
             ),
             child: child,
           ),
@@ -446,7 +459,12 @@ class InfoBanner extends StatelessWidget {
       padding: const EdgeInsets.all(Space.md + 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.md)),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: fg, size: 20),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: Icon(icon, color: fg, size: 20),
+        ),
         const SizedBox(width: Space.md),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -476,11 +494,14 @@ class StatTile extends StatelessWidget {
         padding: const EdgeInsets.all(Space.md + 2),
         decoration: BoxDecoration(
           color: SmeterColors.surface,
-          borderRadius: BorderRadius.circular(Radii.md),
-          border: Border.all(color: SmeterColors.line),
+          borderRadius: BorderRadius.circular(Radii.lg),
+          boxShadow: const [BoxShadow(color: Color(0x0F2A0A33), blurRadius: 18, offset: Offset(0, 6))],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (icon != null) ...[Icon(icon, size: 18, color: SmeterColors.primary), const SizedBox(height: 6)],
+          if (icon != null) ...[
+            if (artForIcon(icon!) case final art?) Art3D(art, size: 36) else Icon(icon, size: 22, color: SmeterColors.primary),
+            const SizedBox(height: 8),
+          ],
           Text(label, style: SmeterText.caption(), maxLines: 2),
           const SizedBox(height: Space.sm),
           FittedBox(
@@ -584,90 +605,61 @@ class _BusyButtonState extends State<BusyButton> {
   }
 }
 
+/// Six boxes for a one-time code, backed by one hidden field so paste and SMS
+/// autofill still work.
 class OtpField extends StatelessWidget {
-  const OtpField({super.key, required this.controller, this.onCompleted, this.light = false});
+  const OtpField({super.key, required this.controller, this.onCompleted});
 
   final TextEditingController controller;
   final ValueChanged<String>? onCompleted;
-  final bool light;
+
+  Widget _box(String digit, bool active) => Expanded(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 60,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: digit.isEmpty ? SmeterColors.bg : SmeterColors.primaryTint,
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: Border.all(color: active ? SmeterColors.primary : SmeterColors.line, width: active ? 2 : 1.2),
+          ),
+          child: Text(digit, style: SmeterText.figure(24)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      autofocus: true,
-      keyboardType: TextInputType.number,
-      textAlign: TextAlign.center,
-      maxLength: 6,
-      autofillHints: const [AutofillHints.oneTimeCode],
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      style: SmeterText.token(26, color: light ? Colors.white : SmeterColors.ink).copyWith(letterSpacing: 12),
-      decoration: InputDecoration(
-        counterText: '',
-        hintText: '••••••',
-        filled: !light,
-        fillColor: light ? Colors.transparent : SmeterColors.surface,
-        hintStyle: TextStyle(color: light ? Colors.white54 : SmeterColors.muted, letterSpacing: 12),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Radii.md),
-          borderSide: BorderSide(color: light ? Colors.white : SmeterColors.line, width: 1.6),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Radii.md),
-          borderSide: BorderSide(color: light ? Colors.white : SmeterColors.primary, width: 2),
+    return Stack(children: [
+      ValueListenableBuilder(
+        valueListenable: controller,
+        builder: (_, v, _) => ExcludeSemantics(
+          child: Row(children: [
+            for (var i = 0; i < 6; i++)
+              _box(i < v.text.length ? v.text[i] : '', i == v.text.length.clamp(0, 5)),
+          ]),
         ),
       ),
-      onChanged: (v) {
-        if (v.length == 6) onCompleted?.call(v);
-      },
-    );
-  }
-}
-
-/// White-outlined field used on purple backgrounds (tenant login).
-class LightField extends StatelessWidget {
-  const LightField({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.keyboardType,
-    this.enabled = true,
-    this.inputFormatters,
-    this.textInputAction,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final TextInputType? keyboardType;
-  final bool enabled;
-  final List<TextInputFormatter>? inputFormatters;
-  final TextInputAction? textInputAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(Radii.md),
-      borderSide: const BorderSide(color: Colors.white, width: 1.6),
-    );
-    return TextField(
-      controller: controller,
-      enabled: enabled,
-      keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
-      textInputAction: textInputAction,
-      cursorColor: Colors.white,
-      style: GoogleFonts.dmSans(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: 1),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: GoogleFonts.dmSans(color: Colors.white.withValues(alpha: 0.85), fontSize: 15),
-        floatingLabelStyle: GoogleFonts.dmSans(color: Colors.white, fontWeight: FontWeight.w600),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.08),
-        enabledBorder: border,
-        focusedBorder: border.copyWith(borderSide: const BorderSide(color: Colors.white, width: 2.2)),
-        disabledBorder: border.copyWith(borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.5))),
+      Positioned.fill(
+        child: Opacity(
+          opacity: 0,
+          alwaysIncludeSemantics: true,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            showCursor: false,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(counterText: '', labelText: '6-digit code'),
+            onChanged: (v) {
+              if (v.length == 6) onCompleted?.call(v);
+            },
+          ),
+        ),
       ),
-    );
+    ]);
   }
 }
 
@@ -946,8 +938,7 @@ class NavItem {
   final String label;
 }
 
-/// Bottom navigation: every tab labelled (clearer than icon-only), the active
-/// one inside a soft purple pill as in the design.
+/// Floating bottom navigation: every tab labelled, the active one in a purple pill.
 class SmeterBottomNav extends StatelessWidget {
   const SmeterBottomNav({super.key, required this.items, required this.index, required this.onTap});
 
@@ -957,19 +948,27 @@ class SmeterBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: SmeterColors.surface,
-        border: Border(top: BorderSide(color: SmeterColors.line)),
-      ),
+    return ColoredBox(
+      color: SmeterColors.bg,
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 68,
-          child: Row(children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(child: _NavButton(item: items[i], active: i == index, onTap: () => onTap(i))),
-          ]),
+        minimum: const EdgeInsets.only(bottom: Space.md),
+        child: Container(
+          height: 70,
+          margin: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, 0),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: SmeterColors.surface,
+            borderRadius: BorderRadius.circular(Radii.xl),
+            boxShadow: const [BoxShadow(color: Color(0x1F2A0A33), blurRadius: 24, offset: Offset(0, 8))],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Row(children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(child: _NavButton(item: items[i], active: i == index, onTap: () => onTap(i))),
+            ]),
+          ),
         ),
       ),
     );
@@ -1004,10 +1003,10 @@ class _NavButton extends StatelessWidget {
             width: active ? 56 : 40,
             height: 30,
             decoration: BoxDecoration(
-              color: active ? SmeterColors.primarySoft : Colors.transparent,
+              color: active ? SmeterColors.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(active ? item.activeIcon : item.icon, color: color, size: 23),
+            child: Icon(active ? item.activeIcon : item.icon, color: active ? Colors.white : color, size: 22),
           ),
           const SizedBox(height: 4),
           Text(item.label,
@@ -1017,4 +1016,29 @@ class _NavButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Round-cornered 3D shortcut used on the home screens.
+class QuickAction extends StatelessWidget {
+  const QuickAction({super.key, required this.art, required this.label, required this.onTap});
+
+  final Art art;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(Radii.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+            child: Column(children: [
+              ArtTile(art, size: 60),
+              const SizedBox(height: Space.sm),
+              Text(label, textAlign: TextAlign.center, style: SmeterText.caption(color: SmeterColors.ink)),
+            ]),
+          ),
+        ),
+      );
 }

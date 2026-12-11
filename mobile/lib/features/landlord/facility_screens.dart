@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import '../facility/facility_data.dart';
@@ -40,13 +41,10 @@ class FacilityManagersScreen extends ConsumerWidget {
         skeleton: const SkeletonList(hero: false),
         onRefresh: () => ref.refresh(facilityManagersProvider.future),
         data: (fms) => ListView(padding: const EdgeInsets.only(bottom: 96), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.md),
-            child: Text(
-              'A facility manager gets tamper codes for your meters and looks after your common meters '
-              '(pool, security lights, lifts), including proposing how their power is paid for.',
-              style: SmeterText.small(color: SmeterColors.inkSoft),
-            ),
+          const ScreenIntro(
+            Art.hardhat,
+            'A facility manager gets tamper codes for your meters and looks after your common meters '
+            '(pool, security lights, lifts), including proposing how their power is paid for.',
           ),
           if (fms.isEmpty)
             const EmptyState(icon: Icons.engineering_outlined, title: 'No facility managers yet', message: 'Add one with their name, email and phone.'),
@@ -55,7 +53,7 @@ class FacilityManagersScreen extends ConsumerWidget {
               padding: const EdgeInsets.only(bottom: Space.sm),
               child: AppCard(
                 child: Row(children: [
-                  const CircleAvatar(backgroundColor: SmeterColors.primarySoft, child: Icon(Icons.engineering_outlined, color: SmeterColors.primary)),
+                  const ArtTile(Art.hardhat),
                   const SizedBox(width: Space.md),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -148,6 +146,8 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Align(alignment: Alignment.centerLeft, child: Art3D(Art.hardhat, size: 72)),
+      const SizedBox(height: Space.sm),
       Text('Add a facility manager', style: SmeterText.title2()),
       const SizedBox(height: Space.xs),
       Text('They get an email with a code to set up their account in the smeter app.', style: SmeterText.small()),
@@ -244,6 +244,7 @@ class _AddCommonMeterScreenState extends ConsumerState<AddCommonMeterScreen> {
         child: BusyButton(label: 'Add common meter', icon: Icons.add_rounded, onPressed: _submit),
       ),
       body: ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
+        const ScreenIntro(Art.common, 'For shared areas such as the pool, security lights or lifts.'),
         const SectionHeader('Meter'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.lg),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import 'landlord_actions.dart';
@@ -18,7 +19,7 @@ class LandlordHomeScreen extends ConsumerWidget {
     return Scaffold(
       body: AsyncBody<LandlordDashboard>(
         value: dash,
-        skeleton: const SkeletonList(),
+        skeleton: const SafeArea(child: SkeletonList()),
         data: (d) => HeroScaffold(
           onRefresh: () => ref.refresh(landlordDashboardProvider.future),
           overlap: 52,
@@ -32,14 +33,22 @@ class LandlordHomeScreen extends ConsumerWidget {
               ),
               NotificationBell(unread: d.unread, onTap: () => context.push('/landlord/notifications')),
             ]),
-            const SizedBox(height: Space.xl),
-            Text('YOUR EARNINGS', style: SmeterText.overline(color: Colors.white70)),
-            const SizedBox(height: Space.xs),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(naira(d.earnings), style: SmeterText.display(color: Colors.white)),
-            ),
+            const SizedBox(height: Space.sm),
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('YOUR EARNINGS', style: SmeterText.overline(color: Colors.white70)),
+                  const SizedBox(height: Space.xs),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(naira(d.earnings), style: SmeterText.display(color: Colors.white).copyWith(fontSize: 38)),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: Space.sm),
+              const Art3D(Art.building, size: 96, float: true),
+            ]),
             const SizedBox(height: Space.xs),
             Text('${naira(d.earningsThisMonth, whole: true)} this month · ${naira(d.collected, whole: true)} collected in total',
                 style: SmeterText.small(color: Colors.white70)),
@@ -48,10 +57,10 @@ class LandlordHomeScreen extends ConsumerWidget {
             AppCard(
               padding: const EdgeInsets.symmetric(vertical: Space.lg, horizontal: Space.sm),
               child: Row(children: [
-                _Action(icon: Icons.add_home_work_outlined, label: 'Add meter', onTap: () => context.push('/landlord/meters/add')),
-                _Action(icon: Icons.bolt_rounded, label: 'Buy units', onTap: () => openMakePayment(context, ref, d.landlord)),
-                _Action(icon: Icons.sell_outlined, label: 'Unit price', onTap: () => context.push('/landlord/unit-price')),
-                _Action(icon: Icons.insights_rounded, label: 'Ledger', onTap: () => context.push('/landlord/ledger')),
+                QuickAction(art: Art.meter, label: 'Add meter', onTap: () => context.push('/landlord/meters/add')),
+                QuickAction(art: Art.bolt, label: 'Buy units', onTap: () => openMakePayment(context, ref, d.landlord)),
+                QuickAction(art: Art.wallet, label: 'Unit price', onTap: () => context.push('/landlord/unit-price')),
+                QuickAction(art: Art.chart, label: 'Ledger', onTap: () => context.push('/landlord/ledger')),
               ]),
             ),
             const AnnouncementBanner(tenant: false),
@@ -110,35 +119,6 @@ class LandlordHomeScreen extends ConsumerWidget {
   }
 }
 
-class _Action extends StatelessWidget {
-  const _Action({required this.icon, required this.label, required this.onTap});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(Radii.md),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.xs),
-            child: Column(children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: SmeterColors.primarySoft, borderRadius: BorderRadius.circular(Radii.md)),
-                child: Icon(icon, color: SmeterColors.primary),
-              ),
-              const SizedBox(height: Space.sm),
-              Text(label, textAlign: TextAlign.center, style: SmeterText.caption(color: SmeterColors.ink)),
-            ]),
-          ),
-        ),
-      );
-}
-
 class _SetupChecklist extends StatelessWidget {
   const _SetupChecklist({required this.d});
 
@@ -159,6 +139,8 @@ class _SetupChecklist extends StatelessWidget {
       child: AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            const ArtTile(Art.check),
+            const SizedBox(width: Space.md),
             Expanded(child: Text('Finish setting up', style: SmeterText.title3())),
             Text('$done of ${steps.length}', style: SmeterText.caption()),
           ]),

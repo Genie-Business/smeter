@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/links.dart';
 import '../../core/models.dart';
 import '../../core/session.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import 'landlord_home_screen.dart' show LandlordTransactionRow;
@@ -109,24 +110,11 @@ class LandlordProfileScreen extends ConsumerWidget {
           onRefresh: () => ref.refresh(landlordProfileProvider.future),
           data: (l) => ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
             const PageTitle('Profile'),
-            AppCard(
-              onTap: () => context.push('/landlord/profile/edit'),
-              child: Row(children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: SmeterColors.primarySoft,
-                  child: Text(_initials(l.fullName), style: SmeterText.title3(color: SmeterColors.primary)),
-                ),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(l.fullName, style: SmeterText.title3()),
-                    Text(l.email, style: SmeterText.small()),
-                    Text(l.phone, style: SmeterText.small()),
-                  ]),
-                ),
-                const Icon(Icons.edit_outlined, color: SmeterColors.muted),
-              ]),
+            ProfileHeader(
+              name: l.fullName,
+              lines: [l.email, l.phone],
+              art: Art.building,
+              onEdit: () => context.push('/landlord/profile/edit'),
             ),
             const SectionHeader('Payouts'),
             Padding(padding: const EdgeInsets.symmetric(horizontal: Space.lg), child: _PayoutCard(landlord: l)),
@@ -184,11 +172,6 @@ class LandlordProfileScreen extends ConsumerWidget {
       ),
     );
   }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
 }
 
 class _DeleteAccountDialog extends StatefulWidget {
@@ -234,7 +217,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       );
 }
 
-/// Peach "Payment Details" card from the Transfer design.
+/// Where the owner's money is paid.
 class _PayoutCard extends StatelessWidget {
   const _PayoutCard({required this.landlord});
 
@@ -247,10 +230,12 @@ class _PayoutCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.sm, Space.lg),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(Radii.lg),
-        gradient: const LinearGradient(colors: [Color(0xFFFCEBD0), SmeterColors.peach], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(colors: [SmeterColors.primarySoft, SmeterColors.primaryTint], begin: Alignment.topLeft, end: Alignment.bottomRight),
       ),
       child: b == null
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Art3D(Art.wallet, size: 72),
+              const SizedBox(height: Space.sm),
               Text('No payout account yet', style: SmeterText.title3()),
               const SizedBox(height: Space.xs),
               Text('Add the bank account your tenants’ payments should settle into.',
@@ -378,6 +363,7 @@ class _EditLandlordProfileScreenState extends ConsumerState<EditLandlordProfileS
         child: BusyButton(label: 'Save', onPressed: _save),
       ),
       body: ListView(padding: const EdgeInsets.all(Space.lg), children: [
+        const ScreenIntro(Art.house, 'Keep your name and property address up to date.', margin: EdgeInsets.only(bottom: Space.xl)),
         TextField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
@@ -461,8 +447,7 @@ class _SetUnitPriceScreenState extends ConsumerState<SetUnitPriceScreen> {
         child: BusyButton(label: 'Set price', onPressed: tooHigh || tooLow ? null : _save),
       ),
       body: ListView(padding: const EdgeInsets.all(Space.lg), children: [
-        Text('What your tenants pay for each kWh. Changes apply from their next purchase.', style: SmeterText.small()),
-        const SizedBox(height: Space.xxxl),
+        const ScreenIntro(Art.bolt, 'What your tenants pay for each kWh. Changes apply from their next purchase.', margin: EdgeInsets.only(bottom: Space.xxl)),
         Text('1 kWh costs', textAlign: TextAlign.center, style: SmeterText.title3(color: SmeterColors.inkSoft)),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text('₦', style: SmeterText.figure(44, color: SmeterColors.primary)),
@@ -616,8 +601,7 @@ class _PayoutAccountScreenState extends ConsumerState<PayoutAccountScreen> {
             style: SmeterText.title3(),
           ),
           const SizedBox(height: Space.xs),
-          Text('Your share of each payment is paid into this account. It must be in your name.', style: SmeterText.small()),
-          const SizedBox(height: Space.xl),
+          const ScreenIntro(Art.wallet, 'Your share of each payment is paid into this account. It must be in your name.', margin: EdgeInsets.symmetric(vertical: Space.md)),
           banks.when(
             data: (list) => DropdownButtonFormField<Bank>(
               initialValue: _bank,
@@ -659,6 +643,8 @@ class _PayoutAccountScreenState extends ConsumerState<PayoutAccountScreen> {
                   : 'This doesn’t match your profile name. Use an account in your own name.',
             ),
         ] else ...[
+          const Center(child: Art3D(Art.shield, size: 110)),
+          const SizedBox(height: Space.lg),
           Text('Confirm it’s you', style: SmeterText.title2()),
           const SizedBox(height: Space.xs),
           Text('Enter the 6-digit code we sent to $_sentTo.', style: SmeterText.small()),
@@ -708,6 +694,7 @@ class _PayoutScheduleCardState extends ConsumerState<PayoutScheduleCard> {
     final me = ref.watch(landlordProfileProvider).value;
     final current = me?.payoutSchedule ?? 'daily';
     return AppCard(
+      margin: const EdgeInsets.only(bottom: Space.lg),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('How often you’re paid', style: SmeterText.title3()),
         const SizedBox(height: Space.xs),
@@ -751,10 +738,7 @@ class LedgerScreen extends ConsumerWidget {
         skeleton: const SkeletonList(rows: 3),
         onRefresh: () => ref.refresh(ledgerProvider.future),
         data: (l) => ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.xl, Space.sm, Space.xl, Space.sm),
-            child: Text('Last 30 days', style: SmeterText.small()),
-          ),
+          const ScreenIntro(Art.chart, 'What you collected, what it cost and what you kept.', title: 'Last 30 days'),
           _LedgerCard(title: 'All meters', line: l.totals, highlight: true),
           if (l.meters.isEmpty)
             const EmptyState(icon: Icons.insights_rounded, title: 'No sales in this period')

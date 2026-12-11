@@ -17,7 +17,7 @@ class SmeterApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: MaterialApp.router(
         title: 'smeter',
         debugShowCheckedModeBanner: false,

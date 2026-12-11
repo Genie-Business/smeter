@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Colour tokens. Brand purple and accents come from the smeter Figma file;
@@ -52,7 +53,7 @@ class Space {
 }
 
 class Radii {
-  static const sm = 10.0, md = 14.0, lg = 20.0, xl = 28.0;
+  static const sm = 12.0, md = 16.0, lg = 24.0, xl = 28.0;
 }
 
 /// Type scale: Poppins for headings and figures, DM Sans for everything else.
@@ -120,6 +121,7 @@ class SmeterTheme {
         scrolledUnderElevation: 0.5,
         centerTitle: false,
         titleTextStyle: SmeterText.title2(),
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -127,7 +129,7 @@ class SmeterTheme {
           foregroundColor: Colors.white,
           disabledBackgroundColor: SmeterColors.line,
           disabledForegroundColor: SmeterColors.muted,
-          minimumSize: const Size(64, 54),
+          minimumSize: const Size(64, 56),
           shape: buttonShape,
           textStyle: buttonText,
         ),
@@ -135,7 +137,7 @@ class SmeterTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: SmeterColors.primary,
-          minimumSize: const Size(64, 50),
+          minimumSize: const Size(64, 54),
           side: const BorderSide(color: SmeterColors.line, width: 1.4),
           shape: buttonShape,
           textStyle: buttonText.copyWith(fontSize: 15),
@@ -161,6 +163,13 @@ class SmeterTheme {
         focusedBorder: border(SmeterColors.primary, 1.8),
         errorBorder: border(SmeterColors.danger),
         focusedErrorBorder: border(SmeterColors.danger, 1.8),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: SmeterColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 4,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+        extendedTextStyle: buttonText.copyWith(fontSize: 15),
       ),
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: SmeterColors.surface,

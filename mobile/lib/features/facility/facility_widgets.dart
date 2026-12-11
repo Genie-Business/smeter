@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 
@@ -19,8 +20,8 @@ class CommonSummaryCard extends StatelessWidget {
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.pool_rounded, color: SmeterColors.primary),
-          const SizedBox(width: Space.sm),
+          const ArtTile(Art.common, size: 60),
+          const SizedBox(width: Space.md),
           Expanded(child: Text(info.label, style: SmeterText.title3())),
         ]),
         const SizedBox(height: Space.sm),

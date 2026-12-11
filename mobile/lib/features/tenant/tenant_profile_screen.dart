@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/links.dart';
 import '../../core/models.dart';
 import '../../core/session.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import 'tenant_repository.dart';
@@ -238,7 +238,7 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Salmon meter card from the Tenant Profile design.
+/// The tenant's meter: number (tap to copy) and address.
 class MeterCard extends StatelessWidget {
   const MeterCard({super.key, required this.meterId, required this.address, required this.apartment});
 
@@ -248,57 +248,35 @@ class MeterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.lg),
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFFC2B9), SmeterColors.salmon, Color(0xFFF59A92)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: CustomPaint(
-        painter: _ContourPainter(),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.sm, Space.lg),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('METER NUMBER', style: SmeterText.overline(color: SmeterColors.navySoft)),
-            Row(children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(meterId, style: GoogleFonts.poppins(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w700)),
+    final soft = Colors.white.withValues(alpha: 0.88);
+    return BrandBackdrop(
+      borderRadius: BorderRadius.circular(Radii.xl),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.md, Space.xl),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('METER NUMBER', style: SmeterText.overline(color: soft)),
+              Row(children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(meterId, style: SmeterText.figure(26, color: Colors.white)),
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Copy meter number',
-                icon: const Icon(Icons.copy_rounded, color: SmeterColors.primaryInk),
-                onPressed: () => copyText(context, meterId, 'Meter number'),
-              ),
+                IconButton(
+                  tooltip: 'Copy meter number',
+                  icon: const Icon(Icons.copy_rounded, color: Colors.white, size: 20),
+                  onPressed: () => copyText(context, meterId, 'Meter number'),
+                ),
+              ]),
+              Text(address, style: SmeterText.small(color: soft)),
+              if (apartment.isNotEmpty) Text('Apartment $apartment', style: SmeterText.small(color: soft)),
             ]),
-            Text(address, style: SmeterText.bodyStrong(color: SmeterColors.primaryInk)),
-            if (apartment.isNotEmpty) Text('Apartment $apartment', style: SmeterText.small(color: SmeterColors.primaryInk)),
-          ]),
-        ),
+          ),
+          const Art3D(Art.meter, size: 96, float: true),
+        ]),
       ),
     );
   }
-}
-
-class _ContourPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..color = const Color(0x339D10A9);
-    for (var i = 0; i < 7; i++) {
-      final r = 30.0 + i * 16;
-      canvas.drawOval(Rect.fromCenter(center: Offset(size.width * 0.85, size.height * 0.3), width: r * 1.8, height: r), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

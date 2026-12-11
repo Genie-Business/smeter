@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/env.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 
@@ -230,12 +231,16 @@ class ReceiptBody extends StatelessWidget {
           duration: const Duration(milliseconds: 420),
           curve: Curves.elasticOut,
           builder: (_, s, child) => Transform.scale(scale: s, child: child),
-          child: Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            child: Icon(icon, color: fg, size: 38),
-          ),
+          child: switch (p.status) {
+            'vended' => Art3D(manualDelivery && !p.isService ? Art.key : Art.check, size: 128),
+            'failed' => Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                child: Icon(icon, color: fg, size: 42),
+              ),
+            _ => const Art3D(Art.hourglass, size: 128, float: true),
+          },
         ),
       ),
       const SizedBox(height: Space.lg),

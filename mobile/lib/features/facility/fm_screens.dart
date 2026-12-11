@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../core/session.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import '../auth/auth_card.dart';
@@ -46,9 +47,11 @@ class _FmLoginScreenState extends ConsumerState<FmLoginScreen> {
 
   @override
   Widget build(BuildContext context) => AuthCardScaffold(
+    art: Art.hardhat,
+    title: 'Facility manager login',
+    subtitle: 'Look after the meters you manage.',
     onBack: () => context.pop(),
     children: [
-      const AuthHeadline('Facility manager\nsign in'),
       TextField(
         controller: _email,
         keyboardType: TextInputType.emailAddress,
@@ -70,8 +73,7 @@ class _FmLoginScreenState extends ConsumerState<FmLoginScreen> {
         ),
       ),
       const SizedBox(height: 24),
-      BusyButton(label: 'Login', onPressed: _submit),
-      const OrDivider(),
+      BusyButton(label: 'Log in', onPressed: _submit),
       AuthSwitchLink(prompt: 'Got an invite email?', action: 'Set up account', onTap: () => context.pushReplacement('/fm/setup')),
     ],
   );
@@ -112,11 +114,11 @@ class _FmSetupScreenState extends ConsumerState<FmSetupScreen> {
 
   @override
   Widget build(BuildContext context) => AuthCardScaffold(
+    art: Art.hardhat,
+    title: 'Set up your account',
+    subtitle: 'Use the email you were invited with and the 6-digit code in it.',
     onBack: () => context.pop(),
     children: [
-      const AuthHeadline('Set up your\nfacility manager\naccount'),
-      Text('Use the email your property owner invited and the 6-digit code in that email.', style: SmeterText.small()),
-      const SizedBox(height: 14),
       TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email address')),
       const SizedBox(height: 14),
       TextField(
@@ -141,8 +143,7 @@ class _FmSetupScreenState extends ConsumerState<FmSetupScreen> {
       ),
       const SizedBox(height: 24),
       BusyButton(label: 'Create account', onPressed: _submit),
-      const OrDivider(),
-      AuthSwitchLink(prompt: 'Already set up?', action: 'Login', onTap: () => context.pushReplacement('/fm/login')),
+      AuthSwitchLink(prompt: 'Already set up?', action: 'Log in', onTap: () => context.pushReplacement('/fm/login')),
     ],
   );
 }
@@ -157,33 +158,33 @@ class FmHomeScreen extends ConsumerWidget {
     final commons = ref.watch(fmCommonMetersProvider);
     final me = ref.watch(fmProfileProvider).value;
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: AsyncBody<List<CommonMeter>>(
+      body: AsyncBody<List<CommonMeter>>(
           value: commons,
-          skeleton: const SkeletonList(),
-          onRefresh: () async {
-            ref.invalidate(fmProfileProvider);
-            return ref.refresh(fmCommonMetersProvider.future);
-          },
-          data: (list) => ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.sm, Space.sm),
-              child: Row(children: [
+          skeleton: const SafeArea(child: SkeletonList()),
+          data: (list) => HeroScaffold(
+            overlap: 0,
+            onRefresh: () async {
+              ref.invalidate(fmProfileProvider);
+              ref.invalidate(fmCommonMetersProvider);
+              await ref.read(fmCommonMetersProvider.future);
+            },
+            header: Column(children: [
+              Row(children: [
+                Expanded(child: Text(greeting(), style: SmeterText.small(color: Colors.white70))),
+                NotificationBell(unread: 0, onTap: () => context.push('/fm/notifications')),
+              ]),
+              Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(greeting(), style: SmeterText.small()),
-                    Text(me?.me.fullName ?? 'Facility manager', style: SmeterText.title1()),
-                    if (me != null) Text('For ${me.ownerName}', style: SmeterText.caption()),
+                    Text(me?.me.fullName ?? 'Facility manager', style: SmeterText.title1(color: Colors.white)),
+                    if (me != null) Text('For ${me.ownerName}', style: SmeterText.small(color: Colors.white70)),
                   ]),
                 ),
-                IconButton(
-                  onPressed: () => context.push('/fm/notifications'),
-                  icon: const Icon(Icons.notifications_none_rounded),
-                  tooltip: 'Notifications',
-                ),
+                const Art3D(Art.hardhat, size: 96, float: true),
               ]),
-            ),
+            ]),
+            children: [
+            const SizedBox(height: Space.lg),
             if (me != null && !me.me.hasPayout)
               InfoBanner(
                 icon: Icons.account_balance_outlined,
@@ -206,7 +207,7 @@ class FmHomeScreen extends ConsumerWidget {
                 child: AppCard(
                   onTap: () => context.push('/fm/common/${m.meterId}'),
                   child: Row(children: [
-                    const CircleAvatar(backgroundColor: SmeterColors.primarySoft, child: Icon(Icons.pool_rounded, color: SmeterColors.primary)),
+                    const ArtTile(Art.common),
                     const SizedBox(width: Space.md),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -224,9 +225,9 @@ class FmHomeScreen extends ConsumerWidget {
                   ]),
                 ),
               ),
+            const SizedBox(height: Space.xxxl),
           ]),
         ),
-      ),
     );
   }
 }
@@ -432,10 +433,7 @@ class _FmMetersScreenState extends ConsumerState<FmMetersScreen> {
                     return AppCard(
                       onTap: () => context.push('/fm/meters/${m.meterId}'),
                       child: Row(children: [
-                        CircleAvatar(
-                          backgroundColor: SmeterColors.primarySoft,
-                          child: Icon(m.isCommon ? Icons.pool_rounded : Icons.electric_meter_outlined, color: SmeterColors.primary),
-                        ),
+                        ArtTile(m.isCommon ? Art.common : Art.meter),
                         const SizedBox(width: Space.md),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -577,6 +575,8 @@ class _TamperSheetState extends State<_TamperSheet> {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Center(child: Art3D(Art.shield, size: 88)),
+      const SizedBox(height: Space.sm),
       Text('Clear the tamper alarm', style: SmeterText.title2()),
       const SizedBox(height: Space.md),
       TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Reason', hintText: 'e.g. Cover opened during repair')),
@@ -619,12 +619,14 @@ class FmProfileScreen extends ConsumerWidget {
           onRefresh: () => ref.refresh(fmProfileProvider.future),
           data: (p) => ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
             const PageTitle('Profile'),
+            ProfileHeader(
+              name: p.me.fullName,
+              lines: [p.me.email, if (p.me.phone.isNotEmpty) p.me.phone],
+              art: Art.hardhat,
+            ),
+            const SizedBox(height: Space.md),
             AppCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.me.fullName, style: SmeterText.title3()),
-                Text(p.me.email, style: SmeterText.caption()),
-                if (p.me.phone.isNotEmpty) Text(p.me.phone, style: SmeterText.caption()),
-                const Divider(),
                 KeyValueRow('Property owner', p.ownerName),
                 if (p.ownerPhone != null) KeyValueRow('Owner’s phone', p.ownerPhone!),
               ]),
@@ -633,7 +635,7 @@ class FmProfileScreen extends ConsumerWidget {
             AppCard(
               onTap: () => context.push('/fm/payout'),
               child: Row(children: [
-                const Icon(Icons.account_balance_outlined, color: SmeterColors.primary),
+                const ArtTile(Art.wallet),
                 const SizedBox(width: Space.md),
                 Expanded(
                   child: Text(
@@ -735,8 +737,7 @@ class _FmPayoutScreenState extends ConsumerState<FmPayoutScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Payout account')),
       body: ListView(padding: const EdgeInsets.all(Space.lg), children: [
-        Text('Facility service charges paid by tenants settle to this account. It must be in your name.', style: SmeterText.small()),
-        const SizedBox(height: Space.lg),
+        const ScreenIntro(Art.wallet, 'Facility service charges paid by tenants settle to this account. It must be in your name.', margin: EdgeInsets.only(bottom: Space.lg)),
         if (banks == null)
           const LinearProgressIndicator()
         else

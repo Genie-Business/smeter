@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../core/models.dart';
+import '../../shared/art3d.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
 import '../facility/facility_data.dart';
@@ -357,17 +358,24 @@ class PropertiesScreen extends ConsumerWidget {
         skeleton: const SkeletonList(hero: false),
         onRefresh: () => ref.refresh(propertiesProvider.future),
         data: (r) => ListView(padding: const EdgeInsets.only(bottom: 96), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.md),
-            child: Text(
-              'A property brings together flats owned by different people. Each owner keeps their own flats, prices, '
-              'tenants and payouts, and the common meters belong to all of them.\n\n'
+          const ScreenIntro(
+            Art.building,
+            'Each owner keeps their own flats, prices, tenants and payouts. The common meters belong to all of them.',
+            title: 'One building, several owners',
+            margin: EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+          ),
+          ExpansionTile(
+            title: Text('How it works', style: SmeterText.bodyStrong(color: SmeterColors.primary)),
+            shape: const Border(),
+            tilePadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+            childrenPadding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.lg),
+            children: [Text(
               'The main owner invites the other owners, proposes changes to the shared parts (common meters, the '
               'facility manager, how the common meters are paid for), and decides where common-meter money goes. '
               'Changes need approval from owners of more than half the flats.\n\n'
               'A facility manager is not an owner: the owners hire one to run the building day to day.',
               style: SmeterText.small(color: SmeterColors.inkSoft),
-            ),
+            )],
           ),
           for (final i in r.invites)
             InfoBanner(
@@ -401,7 +409,7 @@ class PropertiesScreen extends ConsumerWidget {
               child: AppCard(
                 onTap: () => context.push('/landlord/properties/${p.id}'),
                 child: Row(children: [
-                  const CircleAvatar(backgroundColor: SmeterColors.primarySoft, child: Icon(Icons.home_work_outlined, color: SmeterColors.primary)),
+                  const ArtTile(Art.building, size: 60),
                   const SizedBox(width: Space.md),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -456,6 +464,8 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Align(alignment: Alignment.centerLeft, child: Art3D(Art.building, size: 72)),
+      const SizedBox(height: Space.sm),
       Text('New property', style: SmeterText.title2()),
       const SizedBox(height: Space.xs),
       Text('You’ll be its main owner. Invite the other flat owners next.', style: SmeterText.small()),
@@ -534,10 +544,7 @@ class PropertyScreen extends ConsumerWidget {
           final pending = d.changes.where((c) => c.status == 'pending').toList();
           final decided = d.changes.where((c) => c.status != 'pending').take(10).toList();
           return ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
-              child: Text('${p.address} · ${p.flats} flats', style: SmeterText.small()),
-            ),
+            ProfileHeader(name: p.name, lines: [p.address, '${p.flats} flat${p.flats == 1 ? '' : 's'}'], art: Art.house),
 
             if (pending.isNotEmpty) ...[
               const SectionHeader('Waiting for approval'),
@@ -775,7 +782,7 @@ class _PayeeCard extends StatelessWidget {
     onTap: onChange,
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        const Icon(Icons.account_balance_outlined, color: SmeterColors.primary),
+        const ArtTile(Art.wallet),
         const SizedBox(width: Space.md),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -861,14 +868,10 @@ class _PropertyMoneyScreenState extends ConsumerState<PropertyMoneyScreen> {
             subtitle: Text(sub),
           );
           return ListView(padding: const EdgeInsets.only(bottom: Space.xxxl), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
-              child: Text(
-                'The common meters belong to all the owners. As the main owner, you decide which account receives the '
-                'money paid for their power: each owner’s monthly share and any top-up. Whoever receives it pays for '
-                'the common areas’ supply. You can change it at any time; the other owners are told.',
-                style: SmeterText.small(color: SmeterColors.inkSoft),
-              ),
+            const ScreenIntro(
+              Art.wallet,
+              'You decide which account gets the money for the common meters: each owner’s monthly share and any '
+              'top-up. Whoever receives it pays for the common areas’ supply. The other owners are told.',
             ),
             const SectionHeader('Paid to'),
             AppCard(
