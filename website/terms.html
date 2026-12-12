@@ -22,6 +22,12 @@
   .legal li { margin: 4px 0; }
   .legal a { text-decoration: underline; }
   .legal .box { border: 1px solid rgba(0,0,0,.12); border-radius: 16px; padding: 18px 22px; margin: 18px 0; }
+  .legal ol { padding-left: 22px; margin: 8px 0 14px; }
+  .legal .tbl { overflow-x: auto; margin: 14px 0 18px; }
+  .legal table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
+  .legal th, .legal td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid rgba(0,0,0,.12); }
+  .legal th { font-weight: 700; }
+  .legal mark.todo { background: #ffe58a; padding: 0 4px; }
 </style>
 </head>
 <body class="page">
@@ -62,50 +68,149 @@
     <article class="legal">
       <span class="eyebrow">Genie Business Ltd</span>
       <h1>Terms and conditions</h1>
-      <p class="updated">Last updated 21 November 2026</p>
+      <p class="updated">Last updated 12 December 2026 · Effective 12 December 2026</p>
 
-<p>These terms apply to your use of the smeter app and website, operated by Genie Business Ltd ("we", "us"). By creating an account or signing in, you agree to them.</p>
+<p>These terms form an agreement between you and <b>Genie Business Ltd</b>, a company registered in Nigeria ("smeter", "we", "us", "our"). They govern your use of the smeter mobile app, the website at smeter.app and our related services (the "Service"). Please read them carefully. By creating an account, accepting an invitation, signing in or buying electricity through the Service, you agree to these terms and to our <a href="/privacy">Privacy policy</a>. If you don't agree, please don't use the Service.</p>
 
-<h2>The service</h2>
-<p>smeter lets tenants buy prepaid electricity for the meter in their home, and lets property owners manage their meters, set their price per kWh and receive payment for the electricity their tenants buy.</p>
+<div class="box">
+<p><b>Key points:</b> property owners set the price per kWh, and the app shows every charge before you pay. Payments are processed by Paystack. Electricity tokens that have been issued and loaded can't be refunded, but if you paid and didn't get a working token, we'll reissue it or refund you (section 7). Nothing in these terms takes away your rights under Nigerian consumer protection law.</p>
+</div>
 
-<h2>Accounts</h2>
+<h2 id="definitions">1. Definitions</h2>
 <ul>
-  <li>Property owners must give accurate details, including a payout bank account in their own name, and keep their password safe.</li>
-  <li>Tenants sign in with their meter number and a one-time code sent to the email address their property owner registered.</li>
-  <li>You are responsible for activity on your account. Tell us at once if you think someone else is using it.</li>
+  <li><b>Property owner</b> or <b>owner</b>: a person who owns or lawfully controls flats or a building and uses the Service to manage meters and receive payment for electricity.</li>
+  <li><b>Property</b>: a shared building created in the Service by its <b>main owner</b>, which other owners (<b>co-owners</b>) can join with their own flats.</li>
+  <li><b>Facility manager</b>: a person an owner appoints in the Service to run a building day to day. A facility manager is not an owner.</li>
+  <li><b>Tenant</b>: a person who occupies a flat and buys electricity for its meter through the Service.</li>
+  <li><b>Common meter</b>: a meter supplying a building's shared areas, such as a pool, security lights or lifts.</li>
+  <li><b>Token</b>: an STS electricity token that loads purchased units onto a specific meter.</li>
 </ul>
 
-<h2>Buying electricity</h2>
+<h2 id="eligibility">2. Who can use the Service</h2>
 <ul>
-  <li>Prices per kWh are set by the property owner, within the limits set by regulation. The app shows the units, any charges and the total before you pay.</li>
-  <li>Payments are processed by Paystack. A payment processing fee and, where it applies, the meter's monthly service charge may be added, as shown before you pay.</li>
-  <li>Once a payment is confirmed we issue an electricity token for the units bought. It is sent to the meter where the meter is connected, and you can also key it in on the meter.</li>
-  <li>Tokens that have been issued and loaded can't be refunded. If you paid and didn't receive a working token, contact us and we'll reissue it or refund you.</li>
+  <li>You must be at least 18 years old and able to enter a binding contract.</li>
+  <li>If you use the Service for a company or other organisation, you confirm you are authorised to bind it to these terms.</li>
+  <li>Owners may add only meters on premises they own or lawfully control, and only people they have a lawful reason to add.</li>
 </ul>
 
-<h2>Property owners</h2>
+<h2 id="accounts">3. Accounts and security</h2>
 <ul>
-  <li>The money for electricity your tenants buy is settled to your payout account through Paystack, less any fees and service charges shown in the app. You are responsible for paying your electricity distribution company for the power supplied to your property.</li>
-  <li>You must only add meters you are entitled to manage, set lawful prices, and use remote disconnection fairly and lawfully.</li>
-  <li>A monthly service charge applies to meters that connect over the mobile network, paid as you choose in the app.</li>
+  <li><b>Owners</b> register with their name, email address, phone number and a password, and must give a payout bank account in their own name.</li>
+  <li><b>Facility managers</b> are invited by an owner and set up their account with the emailed code.</li>
+  <li><b>Tenants</b> sign in with their meter number and a one-time code sent to the email address their owner registered.</li>
+  <li>Keep your password and codes confidential. You are responsible for activity on your account. Tell us straight away at <a href="mailto:hello@smeter.app">hello@smeter.app</a> if you think someone else has used it.</li>
+  <li>Keep your details accurate and up to date.</li>
 </ul>
 
-<h2>Acceptable use</h2>
-<p>Don't misuse smeter: no tampering with meters or tokens, no fraud, no attempts to access other people's accounts or meters, and no interference with the service.</p>
+<h2 id="service">4. What smeter does and doesn't do</h2>
+<p>smeter is a technology platform. Through it, tenants and facility managers buy prepaid electricity for meters, owners set prices and manage meters, and payments are collected through Paystack and settled to the right account. smeter is not an electricity distribution company and doesn't supply electricity. Power supply, outages and the tariff charged to the premises are the responsibility of the electricity distribution company (DisCo) and, between owner and tenant, of the owner.</p>
+<p>When a purchase is paid, smeter collects the payment, through Paystack, on behalf of the owner and any other payee the purchase is for. smeter keeps only the fees and charges described in section 6.</p>
 
-<h2>Availability</h2>
-<p>We work to keep smeter available, but it depends on mobile networks, the meter network and payment providers, so we can't promise it will always be uninterrupted. If something goes wrong with a purchase, we'll help put it right.</p>
+<h2 id="buying">5. Buying electricity</h2>
+<ul>
+  <li>Before you pay, the app shows the price per kWh, the units you'll get, and every amount added or deducted: the payment processing fee where it is charged to you, any service charge, facility charge or common-area levy, and any debt being recovered for your owner. It also shows the total.</li>
+  <li>The minimum purchase is shown in the app.</li>
+  <li>Payments are made by card, bank transfer or USSD on Paystack's checkout, under Paystack's terms. smeter never receives your card or bank login details.</li>
+  <li>Once payment is confirmed, we issue a token for the units bought. On meters that connect over the mobile network (GPRS), the token is normally delivered automatically. You can always see it in the app and key it into the in-home keypad. On manual-token meters, you key it in yourself.</li>
+  <li>A token works only once, and only on the meter it was issued for. Check the meter number before you pay.</li>
+  <li>On meters with a second-source accessory (for example a generator), each source has its own price, and units are bought for a specific source.</li>
+</ul>
 
-<h2>Liability</h2>
-<p>To the extent the law allows, we're not liable for indirect or consequential losses, or for losses caused by events outside our reasonable control, such as power supply interruptions by the distribution company. Nothing in these terms limits rights you have under Nigerian consumer law.</p>
+<h2 id="fees">6. Prices, fees and charges</h2>
+<ul>
+  <li><b>Price per kWh:</b> set by the owner, within the maximum shown in the app and any limit set by law or by the Nigerian Electricity Regulatory Commission (NERC). The owner is responsible for making sure their price is lawful.</li>
+  <li><b>Payment processing fee:</b> a percentage of the payment, capped at a maximum amount, as shown in the app before you pay. The owner chooses whether the tenant pays it on top or it is deducted from the owner's share.</li>
+  <li><b>Network service charge:</b> meters that connect over the mobile network have a monthly service charge, shown in the app. The owner chooses whether the owner pays it or it is added to the tenant's purchases.</li>
+  <li><b>Common-area charges:</b> a property's owners can agree a plan for paying for common meters: a levy per kWh added to tenants' purchases, a monthly amount the owners share by the number of flats they own, a monthly facility charge paid by tenants to the facility manager, or a combination. Whatever applies is shown before payment.</li>
+  <li><b>Debt recovery:</b> an owner can record an amount a tenant owes them and a percentage of each purchase to recover it (section 9).</li>
+</ul>
+<p>We'll give at least 30 days' notice in the app before increasing any fee smeter charges.</p>
 
-<h2>Ending your use</h2>
-<p>You can stop using smeter at any time, and property owners can delete their account in the app. We may suspend accounts that break these terms.</p>
+<h2 id="refunds">7. Failed purchases, refunds and complaints</h2>
+<ul>
+  <li>If payment fails or is cancelled, you aren't charged. Any amount your bank holds is released under its own rules.</li>
+  <li>If you paid but didn't get a token, or the token won't load because of a fault on our side, report it in the app (Help) or email <a href="mailto:support@smeter.app">support@smeter.app</a>. We'll investigate and, within 5 working days, either reissue a working token or refund the amount to your original payment method.</li>
+  <li>Tokens that have been issued and loaded, or units already used, can't be refunded, except where the law requires it.</li>
+  <li>Disputes about the price an owner charges, a debt they recorded or the supply to the premises are between the tenant and the owner. We'll share relevant records with both, where the law allows, to help resolve them.</li>
+  <li>Every complaint gets a reference. We aim to respond within 2 working days and resolve it within 10 working days. If you're not satisfied, you can contact the Federal Competition and Consumer Protection Commission and, for electricity supply matters, your DisCo's customer complaints unit or NERC.</li>
+</ul>
 
-<h2>Law and contact</h2>
-<p>These terms are governed by the laws of the Federal Republic of Nigeria. Contact us at <a href="mailto:hello@smeter.app">hello@smeter.app</a>.</p>
+<h2 id="owners">8. Property owners' responsibilities</h2>
+<ul>
+  <li>Your share of each payment is settled through Paystack to your verified payout account, on the schedule you choose (daily, weekly or monthly), less the fees and charges shown in the app. Settlement timing also depends on Paystack and the banks.</li>
+  <li>You remain responsible for paying your DisCo for the electricity supplied to your premises, and for your own tax obligations on what you earn.</li>
+  <li>You must comply with laws and regulations that apply to supplying electricity to your tenants, including NERC regulations and your tenancy agreements, and must not pass on a previous occupier's or your own electricity debts to a tenant.</li>
+  <li>You must have a lawful basis for the tenant and facility manager details you give us, keep them accurate, and tell those people how their data is used.</li>
+  <li>You may switch a meter's supply off remotely only where the law and your tenancy agreement allow it, after giving the tenant reasonable notice, and never to force payment of a disputed amount. You are responsible for every switching instruction given from your account.</li>
+  <li>Changing your payout bank account needs a confirmation code emailed to you.</li>
+</ul>
 
+<h2 id="debt">9. Debt recovery</h2>
+<p>An owner may record a debt only if the tenant genuinely owes it and has agreed it, and must set a recovery percentage that leaves the tenant enough power to meet basic needs. The amount recovered is shown on every receipt and stops when the debt is cleared. Owners are responsible for the accuracy of any debt they record. Tenants who dispute a debt should raise it with their owner and can contact us. We may ask the owner to pause recovery while a dispute is looked into.</p>
+
+<h2 id="properties">10. Shared buildings (properties)</h2>
+<ul>
+  <li>A main owner creates a property and invites co-owners by email. Each owner keeps control of their own flats, prices, tenants and payouts.</li>
+  <li>Changes to the shared parts, such as the common meters and how they're paid for, take effect only once owners of more than half the flats approve them.</li>
+  <li>The main owner decides which account receives the money for the common meters: their own payout account, the facility manager's account, or another verified account. The other owners are told of the change. Whoever receives that money is responsible for paying for the common areas' supply.</li>
+  <li>A co-owner can leave a property. Their flats then stop being part of it.</li>
+</ul>
+
+<h2 id="fm">11. Facility managers</h2>
+<ul>
+  <li>Facility managers act for the owner who appointed them. That owner is responsible for the facility manager's actions in the Service and can remove them at any time.</li>
+  <li>Facility managers may propose common-area plans, buy power for common meters and receive facility charges into their verified payout account, where the owners' plan provides for it.</li>
+  <li>Tamper-clearing codes may be requested only to clear a genuine tamper alarm on a meter in the building the facility manager manages. Every code requested is logged.</li>
+</ul>
+
+<h2 id="tenants">12. Tenants</h2>
+<ul>
+  <li>Your access comes from the meter your owner linked. If you move out or your owner removes the meter, your access to that meter ends, but you can ask us for your purchase records.</li>
+  <li>Keep your tokens and receipts in the app. Contact your owner about tenancy matters, and us about payments and tokens.</li>
+</ul>
+
+<h2 id="use">13. Acceptable use</h2>
+<p>You must not: tamper with or bypass a meter or token; use the Service for fraud, money laundering or any unlawful purpose; try to access accounts, meters or data that aren't yours; interfere with or overload the Service; reverse-engineer the app except as the law allows; or give false information.</p>
+
+<h2 id="ip">14. Intellectual property</h2>
+<p>The Service, the smeter name and logo, and the app's content belong to us or our licensors. We grant you a personal, non-exclusive, non-transferable, revocable licence to use the app on your own devices for its intended purpose while these terms apply.</p>
+
+<h2 id="availability">15. Availability and changes to the Service</h2>
+<p>We work to keep the Service available and secure. It depends on mobile networks, the meter network, Paystack and banks, so we can't guarantee it will be uninterrupted or error-free. We may carry out maintenance, and we'll try to give notice of planned downtime. We may change or improve features. If a change materially reduces what you've paid for, we'll tell you in advance.</p>
+
+<h2 id="suspension">16. Suspension and ending your use</h2>
+<ul>
+  <li>You can stop using the Service at any time. Owners can delete their account in the app (Profile, then Delete account), and anyone can ask us by email. See <a href="/delete-account">Delete your account</a>. Before deleting, owners should arrange for any tenants who still need to buy power.</li>
+  <li>We may suspend or close an account, after notice where reasonable, if it breaks these terms, is used for fraud or unlawful activity, or puts other users or the Service at risk, or if the law requires it. Money already due to an owner or payee is still settled, unless the law requires us to hold it.</li>
+</ul>
+
+<h2 id="liability">17. Liability</h2>
+<ul>
+  <li>Nothing in these terms excludes or limits liability that can't be excluded or limited by law, including for fraud, or for death or personal injury caused by negligence, or your rights under the Federal Competition and Consumer Protection Act 2018.</li>
+  <li>To the extent the law allows, we aren't liable for: power outages or supply problems caused by a DisCo or the grid; owners' decisions on prices, debts or switching; indirect or consequential loss, such as loss of profit or business; or events beyond our reasonable control.</li>
+  <li>To the extent the law allows, our total liability to you in any 12-month period is limited to the greater of the fees you paid to smeter in that period and ₦100,000. This limit doesn't apply to amounts we must refund under section 7 or must settle to an owner or payee.</li>
+</ul>
+
+<h2 id="indemnity">18. Owners' and facility managers' indemnity</h2>
+<p>Owners and facility managers will compensate us for losses, claims and costs arising from their breach of these terms or of the law in their use of the Service, including unlawful prices, debts or switching, or data given to us without a lawful basis. This doesn't apply to the extent the loss was caused by us.</p>
+
+<h2 id="changes">19. Changes to these terms</h2>
+<p>We may update these terms. We'll post the new version here with a new date and, for material changes, tell account holders in the app or by email at least 14 days before they take effect, unless a change is required sooner by law. If you keep using the Service after a change takes effect, you accept the new terms. If you don't accept them, you can stop using the Service.</p>
+
+<h2 id="general">20. General</h2>
+<ul>
+  <li>These terms and our Privacy policy are the whole agreement between you and us about the Service.</li>
+  <li>If any part of these terms is found unenforceable, the rest stays in effect.</li>
+  <li>If we don't enforce a right straight away, we haven't waived it.</li>
+  <li>You may not transfer your rights under these terms without our consent. We may transfer ours to a successor to our business, and your rights won't be reduced.</li>
+  <li>We may send notices to the email address on your account or in the app. You can send notices to <a href="mailto:hello@smeter.app">hello@smeter.app</a>.</li>
+</ul>
+
+<h2 id="law">21. Governing law and disputes</h2>
+<p>These terms are governed by the laws of the Federal Republic of Nigeria. If a dispute arises, please contact us first so we can try to resolve it informally. If it isn't resolved within 30 days, either party may refer it to the courts of Lagos State, Nigeria, without affecting your right as a consumer to bring a claim in your local courts or complain to a regulator.</p>
+
+<h2 id="contact">22. Contact</h2>
+<p>Genie Business Ltd, Lagos, Nigeria. Email <a href="mailto:hello@smeter.app">hello@smeter.app</a>; payments and tokens <a href="mailto:support@smeter.app">support@smeter.app</a>.</p>
     </article>
   </div>
 </main>

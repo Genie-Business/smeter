@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Privacy policy | smeter</title>
-  <meta name="description" content="How smeter, operated by Genie Business Ltd, collects, uses and protects your personal data.">
+  <meta name="description" content="How Genie Business Ltd (smeter) collects, uses, shares and protects personal data under the Nigeria Data Protection Act 2023.">
   <meta name="theme-color" content="#f5f4ef">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,6 +22,12 @@
   .legal li { margin: 4px 0; }
   .legal a { text-decoration: underline; }
   .legal .box { border: 1px solid rgba(0,0,0,.12); border-radius: 16px; padding: 18px 22px; margin: 18px 0; }
+  .legal ol { padding-left: 22px; margin: 8px 0 14px; }
+  .legal .tbl { overflow-x: auto; margin: 14px 0 18px; }
+  .legal table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
+  .legal th, .legal td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid rgba(0,0,0,.12); }
+  .legal th { font-weight: 700; }
+  .legal mark.todo { background: #ffe58a; padding: 0 4px; }
 </style>
 </head>
 <body class="page">
@@ -62,63 +68,143 @@
     <article class="legal">
       <span class="eyebrow">Genie Business Ltd</span>
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated 21 November 2026</p>
+      <p class="updated">Last updated 12 December 2026 · Effective 12 December 2026</p>
 
-<p>smeter is a prepaid electricity app for rented homes, operated by Genie Business Ltd ("we", "us"). This policy explains what personal data we collect when you use the smeter app, website and admin services, why we use it, and the choices you have. We process personal data in line with the Nigeria Data Protection Act 2023.</p>
+<p>This policy explains how Genie Business Ltd ("smeter", "we", "us", "our") collects, uses, shares and protects personal data when you use the smeter mobile app, the website at smeter.app and our related services (together, the "Service"). It is written to meet the transparency requirements of the Nigeria Data Protection Act 2023 (the "NDPA") and the General Application and Implementation Directive 2025 issued by the Nigeria Data Protection Commission (the "NDPC").</p>
 
-<h2>What we collect</h2>
-<p><b>Property owners</b> give us:</p>
-<ul>
-  <li>name, email address, phone number and a password (stored only as a secure hash);</li>
-  <li>property address, the prices they set per kWh and the meters they manage;</li>
-  <li>payout bank details (bank, account number and account name), which we pass to Paystack to create the owner's settlement account.</li>
-</ul>
-<p><b>Tenants</b>: a property owner adds the tenant's name, phone number and email address when they link a meter. Tenants sign in with the meter number and a one-time code sent to that email address.</p>
-<p><b>From using smeter</b> we keep:</p>
-<ul>
-  <li>purchases: amounts, units, tokens, dates and payment references;</li>
-  <li>meter data from the meter network: consumption, voltage, current, connection status and alarms, for the meters linked to your account;</li>
-  <li>basic technical data needed to run the service, such as sign-in sessions and error logs.</li>
-</ul>
-<p>We don't collect your card or bank login details: payments are entered on Paystack's checkout, not in smeter. We don't use advertising trackers and we don't sell personal data.</p>
+<div class="box">
+<p><b>In short:</b> we use your data to run prepaid electricity for your home or building: to sign you in, take payments, issue electricity tokens, show usage and pay property owners and facility managers. We don't sell personal data, we don't show adverts, and our website uses no tracking cookies. Card and bank login details are entered on Paystack's checkout and never reach us.</p>
+</div>
 
-<h2>How we use it</h2>
+<h2 id="who">1. Who we are and how to contact us</h2>
+<p>The data controller for the Service is <b>Genie Business Ltd</b>, a company registered in Nigeria.</p>
 <ul>
-  <li>to provide the service: sign-in, buying power, issuing and delivering electricity tokens, usage charts and remote meter control;</li>
-  <li>to process payments and pay property owners their share through Paystack;</li>
-  <li>to send service messages such as sign-in codes, receipts and alerts;</li>
-  <li>to prevent fraud, keep the service secure, and meet our legal, tax and accounting obligations;</li>
-  <li>to provide support when you contact us.</li>
+  <li>Privacy questions and requests: <a href="mailto:privacy@smeter.app">privacy@smeter.app</a></li>
+  <li>Data Protection Officer: <a href="mailto:dpo@smeter.app">dpo@smeter.app</a></li>
+  <li>General enquiries: <a href="mailto:hello@smeter.app">hello@smeter.app</a></li>
 </ul>
 
-<h2>Who we share it with</h2>
-<p>Only with the service providers that run smeter on our behalf, and only what each needs:</p>
+<h2 id="who-uses">2. Who this policy covers</h2>
+<p>smeter has four kinds of users, and this policy covers all of them, along with visitors to our website:</p>
 <ul>
-  <li><b>Paystack</b>: payment processing and payouts to property owners;</li>
-  <li><b>the meter network operator</b> (the head-end supplied with your meter): to issue tokens and read meter data;</li>
-  <li><b>email delivery</b> and <b>hosting and database</b> providers that store and send data for us.</li>
+  <li><b>Property owners</b> own flats or buildings, add their meters, set prices and receive payment for the electricity their tenants buy.</li>
+  <li><b>Co-owners</b> are owners invited to join a shared building (a "property") created by its <b>main owner</b>. Each owner keeps their own flats, prices, tenants and payouts.</li>
+  <li><b>Facility managers</b> are people a property owner appoints to run a building day to day. They look after common-area meters and can request tamper-clearing codes. They are not owners.</li>
+  <li><b>Tenants</b> buy electricity for the meter in their home. A tenant doesn't register: their property owner links the meter to them.</li>
 </ul>
-<p>A tenant's purchases and meter data are visible to the property owner of that meter, and an owner's name and price per kWh are shown to their tenants. We may also disclose data where the law requires it.</p>
+<p>Property owners decide which tenants and facility managers to add and what details to give us about them. Owners who give us someone else's details must have a lawful reason to do so and must tell that person, for example by pointing them to this policy. We email tenants and facility managers when they are added, with a link to this policy.</p>
 
-<h2>How long we keep it</h2>
-<p>We keep account data while the account is active. Payment and transaction records are kept for as long as tax and accounting law requires, even after an account is deleted. Sign-in codes expire within minutes.</p>
-
-<h2>Your choices and rights</h2>
+<h2 id="collect">3. The personal data we collect</h2>
+<p><b>Data you or your property owner give us</b></p>
 <ul>
-  <li><b>Access and correction:</b> you can see and update most of your details in the app, or ask us for a copy.</li>
-  <li><b>Deleting your account:</b> property owners can delete their account in the app (Profile &rarr; Delete account), or see <a href="/delete-account">how to delete your account</a>.</li>
-  <li><b>Other rights:</b> you can object to or ask us to restrict processing, and complain to the Nigeria Data Protection Commission.</li>
+  <li><b>Property owners and co-owners:</b> full name, email address, phone number, password (stored only as a one-way hash), property address, the names and addresses of properties you create or join, your flats and meters, the prices you set, and payout bank details (bank, account number and the account name returned by the bank).</li>
+  <li><b>Facility managers:</b> full name, email address, phone number (all given by the owner who appoints you), a password you choose, and your payout bank details if you choose to receive facility charges.</li>
+  <li><b>Tenants:</b> first and last name, email address, phone number, apartment and meter number, given by your property owner. Your owner can also record an amount you owe them and the share of each purchase used to recover it.</li>
+  <li><b>Other payout accounts:</b> if a main owner chooses to have common-area money paid to another account, such as a residents' association, the account name, bank and account number.</li>
+  <li><b>Support requests:</b> the meter, category and description you give us, and our replies.</li>
+  <li><b>Website forms:</b> if you ask us about installing smeter, your name, phone number, email, city, property type, number of units and message. If you ask to be told when the app is available, your contact details and phone type.</li>
+</ul>
+<p><b>Data created when you use the Service</b></p>
+<ul>
+  <li><b>Purchases and payments:</b> amounts, units, prices, fees, service and facility charges, common-area levies, debt recovered, the payment reference and status, the electricity token issued, and when it was delivered.</li>
+  <li><b>Payouts:</b> how each payment was split between the owner, the facility manager or other chosen account, and smeter.</li>
+  <li><b>Meter data:</b> from meters linked to your account, readings of energy used (per power source on meters with a second-source accessory), voltage, current, power, online status, alarms such as tamper alerts, and whether the supply is connected or switched off.</li>
+  <li><b>Property decisions:</b> proposals for a shared building, how each owner voted, and the resulting settings.</li>
+  <li><b>Codes and notifications:</b> one-time sign-in and confirmation codes (stored only as a hash), tamper-clearing codes issued, and in-app notifications.</li>
+  <li><b>Technical data:</b> sign-in sessions, IP address, device and browser type, and error and security logs that our hosting providers record when you use the app or website.</li>
+</ul>
+<p><b>Data we don't collect:</b> card numbers, bank logins, PINs or one-time passwords from your bank. These are entered on Paystack's secure checkout. We don't collect your location, contacts, photos or sensitive personal data, and we don't use advertising or analytics trackers.</p>
+
+<h2 id="use">4. Why we use your data and our lawful basis</h2>
+<p>The NDPA allows us to process personal data only where we have a lawful basis (section 25). This table shows what we use your data for and the basis we rely on.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Purpose</th><th>Lawful basis</th></tr></thead>
+  <tbody>
+    <tr><td>Creating and securing accounts, signing you in and sending sign-in codes</td><td>Performance of a contract</td></tr>
+    <tr><td>Taking payments, issuing and delivering electricity tokens, and sending receipts</td><td>Performance of a contract</td></tr>
+    <tr><td>Paying owners, facility managers and other chosen accounts their share through Paystack, and confirming payout bank details</td><td>Performance of a contract</td></tr>
+    <tr><td>Showing usage, purchase history, live readings and alerts</td><td>Performance of a contract</td></tr>
+    <tr><td>Carrying out instructions to switch a meter's supply off or on, recovering agreed debts, and running shared-building votes, common-area plans and charges</td><td>Performance of a contract with the owner, and our legitimate interest in running the Service the owner has set up</td></tr>
+    <tr><td>Processing tenant and facility manager details given to us by an owner</td><td>Legitimate interests (providing the Service to the owner and to you)</td></tr>
+    <tr><td>Answering support requests and website enquiries</td><td>Legitimate interests, or steps you asked for before entering a contract</td></tr>
+    <tr><td>Preventing fraud and misuse, keeping the Service secure, and fixing faults</td><td>Legitimate interests</td></tr>
+    <tr><td>Keeping financial records, meeting tax and accounting duties, and responding to lawful requests from regulators and law enforcement</td><td>Legal obligation</td></tr>
+    <tr><td>Telling you when the app is available, if you asked us to</td><td>Consent, which you can withdraw at any time</td></tr>
+  </tbody>
+</table></div>
+<p>Where we rely on legitimate interests, we have checked that they are not overridden by your rights and freedoms. You can object at any time (see section 9).</p>
+<p>We don't make decisions about you based solely on automated processing that have legal or similarly significant effects. Switching a supply off or on, recovering debts and setting prices are done only on the instruction of the property owner, and votes are cast by owners.</p>
+
+<h2 id="see">5. Who can see your data in the app</h2>
+<ul>
+  <li><b>Your property owner</b> sees, for their own meters, the tenant's details, purchases, tokens, usage, meter readings and any debt.</li>
+  <li><b>A facility manager</b> sees the buildings and meters they are appointed to: meter and apartment numbers, tenant names, meter status and alarms, common-area meters and their purchases. They don't see tenants' purchases on their flats.</li>
+  <li><b>Other owners in a shared building</b> see each owner's name and number of flats, which flats are occupied, the common meters and their plans, and proposals with their vote totals. They don't see other owners' tenants, prices or payouts.</li>
+  <li><b>Tenants</b> see their property owner's name and phone number, the price per kWh and the charges that apply to them.</li>
+  <li><b>Authorised smeter staff</b> can see account and transaction data, but only to provide support, run the Service and meet legal duties.</li>
 </ul>
 
-<h2>Security</h2>
-<p>Data is sent over encrypted connections, passwords are hashed, and access to our systems is restricted to staff who need it.</p>
+<h2 id="share">6. Who we share data with</h2>
+<p>We share only what each recipient needs, under contracts that require them to protect it:</p>
+<ul>
+  <li><b>Paystack Payments Limited</b> (Nigeria) processes payments and settlement. It receives the payer's email address, the amount, and owners' and payees' bank details. Paystack processes card and bank data under its own privacy policy.</li>
+  <li><b>The meter network (head-end) operator</b> supplying your meter receives meter numbers and token requests, sends tokens and switching commands to meters, and returns readings.</li>
+  <li><b>Vercel Inc.</b> (USA) hosts our website and servers.</li>
+  <li><b>Neon Inc.</b> (USA) hosts our database.</li>
+  <li><b>Resend</b> (USA) sends our emails.</li>
+  <li><b>Google</b> supplies the fonts the app displays. When the app downloads them, Google receives your device's IP address.</li>
+  <li><b>Professional advisers</b>, such as auditors and lawyers, under a duty of confidentiality.</li>
+  <li><b>Regulators, courts and law enforcement</b> where the law requires us to share, or where sharing is needed to establish or defend legal claims.</li>
+  <li><b>A buyer or successor</b> if our business is sold or reorganised, subject to this policy.</li>
+</ul>
+<p>We don't sell or rent personal data, and we don't share it for advertising.</p>
 
-<h2>Children</h2>
-<p>smeter is not intended for children under 18.</p>
+<h2 id="transfers">7. Transfers outside Nigeria</h2>
+<p>Our hosting, database and email providers store or process data outside Nigeria, mainly in the United States, and the meter head-end may be hosted outside Nigeria. We transfer personal data abroad only as Part VIII of the NDPA allows: where the recipient is subject to a law, binding corporate rules, contractual clauses, code of conduct or certification that gives an adequate level of protection, or under another basis in section 43 of the NDPA. We keep a record of these transfers and the safeguards relied on. You can ask us for details at <a href="mailto:privacy@smeter.app">privacy@smeter.app</a>.</p>
 
-<h2>Changes and contact</h2>
-<p>We'll post any changes on this page and update the date above. Questions or requests: <a href="mailto:hello@smeter.app">hello@smeter.app</a>.</p>
+<h2 id="retention">8. How long we keep data</h2>
+<ul>
+  <li><b>Account details:</b> while the account is active. When an owner deletes their account, it is deactivated straight away. The details tied to its transaction records are then kept, with access restricted, only for as long as those records must be kept (see the next point).</li>
+  <li><b>Purchases, payments, payouts and the records behind them:</b> six years from the end of the financial year they relate to, as Nigerian tax and company law requires, even after an account is deleted.</li>
+  <li><b>Meter readings:</b> while the meter is linked to an account and for up to 24 months afterwards, so usage history and disputes can be resolved.</li>
+  <li><b>Support requests:</b> three years after the request is closed.</li>
+  <li><b>Website enquiries and availability requests:</b> 24 months after our last contact, or until you ask us to delete them.</li>
+  <li><b>One-time codes:</b> sign-in and confirmation codes expire after 5 minutes. Sessions end after 30 days for tenants, 7 days for owners and facility managers, or sooner when you sign out.</li>
+  <li><b>Security and error logs:</b> up to 12 months.</li>
+</ul>
+<p>We keep data longer only if the law requires it or it is needed for a legal claim. After that it is deleted or anonymised.</p>
 
+<h2 id="rights">9. Your rights</h2>
+<p>Under the NDPA you have the right to:</p>
+<ul>
+  <li>be told how your data is used (this policy);</li>
+  <li>get a copy of your personal data;</li>
+  <li>have inaccurate or incomplete data corrected;</li>
+  <li>have your data deleted where there is no longer a lawful reason to keep it;</li>
+  <li>restrict how we use your data in certain cases;</li>
+  <li>object to processing based on legitimate interests;</li>
+  <li>receive data you gave us in a structured, commonly used, machine-readable format, and have it sent to another controller where technically possible;</li>
+  <li>withdraw consent at any time, without affecting processing done before you withdrew it;</li>
+  <li>not be subject to decisions based solely on automated processing that significantly affect you;</li>
+  <li>complain to the Nigeria Data Protection Commission (<a href="https://ndpc.gov.ng" rel="noopener">ndpc.gov.ng</a>).</li>
+</ul>
+<p>You can update most of your details in the app. For anything else, email <a href="mailto:privacy@smeter.app">privacy@smeter.app</a>. We may ask you to confirm your identity first. We reply within 30 days and don't charge for reasonable requests. If you are a tenant or facility manager, some requests may also need your property owner's involvement, for example removing you from a meter. We'll help coordinate that.</p>
+<p>To delete an account, see <a href="/delete-account">Delete your account</a>.</p>
+
+<h2 id="security">10. How we protect data</h2>
+<p>Data is encrypted in transit and at rest by our database provider, passwords and one-time codes are stored only as hashes, and sign-in sessions on your phone are kept in its secure storage. Staff access is limited to people who need it and protected by sign-in controls. Changes to payout bank accounts need a confirmation code emailed to the account holder. Sign-in attempts are rate-limited. If a personal data breach is likely to put your rights and freedoms at risk, we'll notify the NDPC within 72 hours of becoming aware of it and tell affected people without undue delay, as section 40 of the NDPA requires.</p>
+
+<h2 id="cookies">11. Cookies and similar technologies</h2>
+<p>Our public website doesn't set cookies and uses no analytics, advertising or tracking tools. It loads page text from our own servers. The app stores your sign-in session in your phone's secure storage so you stay signed in. It uses no advertising identifiers or tracking libraries.</p>
+
+<h2 id="children">12. Children</h2>
+<p>The Service is for adults aged 18 and over. We don't knowingly collect data from children. If you think a child's data has been given to us, contact us and we'll delete it.</p>
+
+<h2 id="changes">13. Changes to this policy</h2>
+<p>We'll post any changes here and update the date above. For material changes, we'll also tell account holders in the app or by email before the changes take effect.</p>
+
+<h2 id="complaints">14. Questions and complaints</h2>
+<p>Please contact us first at <a href="mailto:privacy@smeter.app">privacy@smeter.app</a> and we'll try to resolve your concern. You can complain to the Nigeria Data Protection Commission at any time.</p>
     </article>
   </div>
 </main>

@@ -58,7 +58,7 @@ function layout(title, bodyHtml) {
 <tr><td style="padding:28px 28px 8px;font-size:22px;font-weight:800;letter-spacing:-0.5px">SMETER<span style="color:#9d10a9">.</span></td></tr>
 <tr><td style="padding:8px 28px 28px;font-size:15px;line-height:1.55">
 <h1 style="font-size:20px;margin:0 0 12px">${esc(title)}</h1>${bodyHtml}</td></tr></table>
-<p style="font-size:12px;color:#62615d;margin:16px 0 0">smeter. Smart prepaid metering for African homes.</p>
+<p style="font-size:12px;color:#62615d;margin:16px 0 0">smeter, operated by Genie Business Ltd. Smart prepaid metering for African homes.<br>How we use your data: <a href="https://smeter.app/privacy" style="color:#62615d">smeter.app/privacy</a></p>
 </td></tr></table></body></html>`;
 }
 
@@ -77,7 +77,7 @@ export function codeEmail({ to, purpose, code, detail }) {
 
 export function inviteEmail({ to, ownerName, meterId }) {
   const subject = `${ownerName} added your meter to smeter`;
-  const text = `${ownerName} added your meter ${meterId} to smeter. Get the smeter app and sign in with your meter number to buy power and track your usage. Your login codes will come to this email.`;
+  const text = `${ownerName} added your meter ${meterId} to smeter. Get the smeter app and sign in with your meter number to buy power and track your usage. Your login codes will come to this email. How we use your data: https://smeter.app/privacy`;
   const html = layout('Your meter is on smeter', `<p style="margin:0 0 12px">${esc(ownerName)} added your meter <b>${esc(meterId)}</b> to smeter.</p>
 <p style="margin:0 0 12px">Get the smeter app and sign in with your meter number to buy power and track your usage. Your login codes will come to this email.</p>`);
   return { to, subject, text, html };
@@ -86,7 +86,7 @@ export function inviteEmail({ to, ownerName, meterId }) {
 /** A property owner invited someone to be their facility manager. */
 export function fmInviteEmail({ to, ownerName, fmName, code, days }) {
   const subject = `${ownerName} added you as facility manager on smeter`;
-  const text = `Hi ${fmName}, ${ownerName} added you as their facility manager on smeter. Get the smeter app, choose "Facility manager", then "Set up account", and enter this email with the code ${code} to choose your password. The code is valid for ${days} days.`;
+  const text = `Hi ${fmName}, ${ownerName} added you as their facility manager on smeter. Get the smeter app, choose "Facility manager", then "Set up account", and enter this email with the code ${code} to choose your password. The code is valid for ${days} days. How we use your data: https://smeter.app/privacy`;
   const html = layout('You’re a facility manager on smeter', `<p style="margin:0 0 12px">Hi ${esc(fmName)}, ${esc(ownerName)} added you as their facility manager on smeter. You’ll look after their meters’ tamper codes and the common meters (pool, security lights, lifts).</p>
 <p style="margin:0 0 6px">Get the smeter app, choose <b>Facility manager</b>, then <b>Set up account</b>, and enter this email with the code:</p>${codeBlock(code)}
 <p style="margin:0;color:#62615d">The code is valid for ${days} days. If you weren’t expecting this, you can ignore this email.</p>`);

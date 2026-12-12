@@ -88,7 +88,7 @@ export const SITE_DEFAULTS = {
     ownerPoints: [
       { title: 'Set your own unit price', body: 'Price per kWh for every meter, within regulated limits. Change it any time and tenants see it instantly.' },
       { title: 'Paid straight to your bank', body: 'Tenant payments settle automatically to your verified account. No cash, no chasing.' },
-      { title: 'Recover old debts fairly', body: 'Take an agreed percentage of each purchase until an outstanding balance is cleared.' },
+      { title: 'Recover agreed debts fairly', body: 'Take an agreed percentage of each purchase until a balance your tenant owes you is cleared.' },
       { title: 'Every meter on one screen', body: 'See each apartment’s meter, tenant and payments, and get alerts when something needs you.' },
     ],
     modesTitle: 'Two ways to load units',
@@ -159,7 +159,7 @@ export const SITE_DEFAULTS = {
     faqs: [
       { q: 'What does it cost?', a: 'The survey is free. Meter pricing depends on the number of units and phase type. We’ll quote after the survey. There’s no monthly software fee.' },
       { q: 'How do I earn from it?', a: 'You set the price per kWh. The difference between the utility cost and your price is your margin, settled to your bank with every purchase.' },
-      { q: 'What if a tenant owes me money?', a: 'Set a debt and a percentage. A share of each of their purchases goes to you until it’s cleared.' },
+      { q: 'What if a tenant owes me money?', a: 'Record a debt your tenant has agreed and a percentage. That share of each of their purchases goes to you until it’s cleared, and every receipt shows it.' },
       { q: 'Who pays for the common areas’ power?', a: 'You choose: a levy per kWh added to every tenant’s purchase, a monthly amount the owners split by the flats they own, a monthly charge to tenants paid to your facility manager, or a mix. Each payment loads units onto the common meter straight away.' },
       { q: 'What does a facility manager do on smeter?', a: 'They run the building day to day from their own app: they keep the common meters powered, propose how they’re paid for, and get tamper codes for any flat. They aren’t an owner and don’t vote.' },
       { q: 'Several of us own flats in one building. Can we share smeter?', a: 'Yes. The main owner creates the property and invites the other owners by email; each brings their own flats and keeps their own prices, tenants and payouts. Changes to the shared parts need approval from owners of more than half the flats, and the main owner chooses which account receives the common-meter money.' },
