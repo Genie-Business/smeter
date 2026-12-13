@@ -91,6 +91,10 @@ export const config = {
     // ("Residual Amount", and "Residual Amount-S2" for source B). 0 = don't ask
     // the meter; balances the console reads are still picked up.
     balanceProtocolId: num('GENI_BALANCE_PROTOCOL_ID', 0),
+    // Meter event codes for the dual-source accessory's automatic switch (the
+    // head-end lists them as "Reserved"): to source B (PO 2) and back to A (PO 1).
+    sourceBEventCode: num('GENI_SOURCE_B_EVENT_CODE', 23),
+    sourceAEventCode: num('GENI_SOURCE_A_EVENT_CODE', 22),
     balanceProtocolIdB: num('GENI_BALANCE_PROTOCOL_ID_B', 0),
     // Unit of the instantaneous "Active Power" columns when the label doesn't say.
     powerUnit: env.GENI_POWER_UNIT === 'kW' ? 'kW' : 'W',

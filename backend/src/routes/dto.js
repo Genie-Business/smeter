@@ -1,4 +1,4 @@
-import { activePower } from '../services/po-demo.js';
+import { activePower } from '../services/meter-events.js';
 import { serviceDto } from '../services/service-charge.js';
 import { tariffNow } from '../services/settings.js';
 import { koboToNaira } from '../util/http.js';
@@ -63,7 +63,7 @@ export function sourcesDto(m) {
           { key: 'b', label: m.source_b_label || 'PO 2', prepaid: Boolean(m.source_b_prepaid) },
         ]
       : [{ key: 'a', label: m.source_a_label || 'PO 1', prepaid: true }],
-    // The live power option (PO 1 / PO 2) and, during a demo, when it switches.
+    // Which power option is live, from the meter's automatic switch events.
     power: activePower(m),
   };
 }

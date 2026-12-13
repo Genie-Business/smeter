@@ -9,7 +9,8 @@
 import { db, now } from '../db.js';
 import { geni, geniMode } from '../geni/index.js';
 import { notify } from './notifications.js';
-import { settleAllPoDemos, settlePoDemo } from './po-demo.js';
+import { describeMeterEvent, sourceOfEvent } from './meter-events.js';
+import { liveReading } from './usage.js';
 
 const PHASE_RECHECK_MS = 24 * 60 * 60 * 1000;
 const TASK_RECHECK_MS = 10 * 1000; // absorbs the app's 5s polling
@@ -45,8 +46,8 @@ export async function syncRelay(meter, { force = false } = {}) {
   const disconnect = meter.relay_state === 'disconnect_pending';
   const next = task.status === 'success' ? RELAY_DONE[meter.relay_state] : RELAY_UNDO[meter.relay_state];
   const r = await db().run(
-    'UPDATE meters SET relay_state = ?, relay_task_id = NULL WHERE id = ? AND relay_task_id = ? AND relay_state = ?',
-    next, meter.id, meter.relay_task_id, meter.relay_state,
+    'UPDATE meters SET relay_state = ?, relay_task_id = NULL, relay_changed_at = ? WHERE id = ? AND relay_task_id = ? AND relay_state = ?',
+    next, now(), meter.id, meter.relay_task_id, meter.relay_state,
   );
   if (r.changes !== 1) return db().get('SELECT * FROM meters WHERE id = ?', meter.id); // someone else settled it
   if (task.status === 'success') {
@@ -56,6 +57,11 @@ export async function syncRelay(meter, { force = false } = {}) {
       body: disconnect
         ? 'Your property owner remotely disconnected supply to this meter. Contact them for help.'
         : 'Supply to your meter has been restored.',
+      details: disconnect ? 'Your meter won’t supply power, even with units left, until it is reconnected.' : null,
+      steps: disconnect
+        ? ['Contact your property owner to find out why and to get it reconnected.', 'You’ll get a notification as soon as power is back.']
+        : ['Nothing to do: power is flowing again.'],
+      action: 'home',
     });
     await notify({
       recipientType: 'landlord', recipientId: meter.landlord_id, kind: 'relay',
@@ -88,9 +94,9 @@ export async function syncPhase(meter, { force = false } = {}) {
   }
 }
 
-/** Phase type, then any pending power switch. */
+/** Phase type, any pending power switch, then what the meter itself reports. */
 export async function refreshMeter(meter) {
-  return settlePoDemo(await syncRelay(await syncPhase(meter)));
+  return syncSupply(await syncRelay(await syncPhase(meter)));
 }
 
 /** Confirm (or hand back) tokens pushed over GPRS in the last week. */
@@ -134,5 +140,104 @@ export async function syncAll() {
   );
   for (const m of pending) await syncRelay(m, { force: true });
   await syncDeliveries({ limit: 50 });
-  await settleAllPoDemos();
+  const watched = await db().all(
+    "SELECT * FROM meters WHERE status = 'active' AND delivery_mode = 'ota' AND (dual_source OR relay_state = 'disconnected') LIMIT 100",
+  );
+  for (const m of watched) await syncSupply(m, { force: true });
+}
+
+const SUPPLY_RECHECK_MS = 60 * 1000;
+// Load that only flows through a closed relay (a little above meter noise).
+const flowing = (live) => (live?.amps ?? 0) > 0.05 || (live?.kw ?? 0) > 0.01;
+
+/**
+ * Keep smeter in step with what the meter reports itself:
+ *  - a meter marked disconnected that is drawing power again (reconnected at
+ *    the meter or from the head-end console) is marked connected;
+ *  - on a dual-source meter, the latest automatic PO 1 / PO 2 switch event sets
+ *    the live power option, and the tenant and owner are told about a change.
+ */
+export async function syncSupply(meter, { force = false } = {}) {
+  if (!meter || meter.delivery_mode === 'manual' || meter.status === 'removed') return meter;
+  if (!force && throttled(`supply:${meter.meter_id}`)) return meter;
+  let current = meter;
+  try {
+    current = await syncRelayFromReadings(current);
+  } catch (err) {
+    console.error('[meter-sync] relay check failed', meter.meter_id, err.message);
+  }
+  try {
+    current = await syncPowerSource(current);
+  } catch (err) {
+    console.error('[meter-sync] power source check failed', meter.meter_id, err.message);
+  }
+  return current;
+}
+
+async function syncRelayFromReadings(meter) {
+  if (meter.relay_state !== 'disconnected' || meter.relay_task_id) return meter;
+  // When was it switched off? Older rows only have the notification.
+  let since = meter.relay_changed_at;
+  if (!since) {
+    const n = await db().get(
+      "SELECT created_at FROM notifications WHERE recipient_type = 'tenant' AND recipient_id = ? AND kind = 'relay' ORDER BY id DESC LIMIT 1",
+      meter.meter_id,
+    );
+    since = n?.created_at ?? null;
+  }
+  const live = await liveReading(meter);
+  if (!live?.readingAt || !flowing(live)) return meter;
+  if (since && Date.parse(live.readingAt) <= Date.parse(since)) return meter;
+  const r = await db().run(
+    "UPDATE meters SET relay_state = 'connected', relay_changed_at = ? WHERE id = ? AND relay_state = 'disconnected' AND relay_task_id IS NULL",
+    now(), meter.id,
+  );
+  if (r.changes !== 1) return db().get('SELECT * FROM meters WHERE id = ?', meter.id);
+  await notify({
+    recipientType: 'tenant', recipientId: meter.meter_id, kind: 'relay',
+    title: 'Power is on',
+    body: 'Your meter is supplying power again.',
+    steps: ['Nothing to do: power is flowing.'],
+    action: 'home',
+  });
+  await notify({
+    recipientType: 'landlord', recipientId: meter.landlord_id, kind: 'relay',
+    title: `Meter ${meter.meter_id} is on again`,
+    body: `Meter ${meter.meter_id} is drawing power, so it was reconnected at the meter or from the meter network.`,
+    details: 'smeter had it as switched off. The meter’s own readings show power flowing, so it is now shown as on.',
+    steps: ['If you want it off, switch it off again from the meter page.'],
+    action: 'meter',
+  });
+  return db().get('SELECT * FROM meters WHERE id = ?', meter.id);
+}
+
+async function syncPowerSource(meter) {
+  if (!meter.dual_source) return meter;
+  const from = new Date(Math.max(Date.now() - 14 * 24 * 60 * 60 * 1000, meter.power_source_at ? Date.parse(meter.power_source_at) : 0));
+  const events = await geni().events({ meterId: meter.meter_id, from, to: new Date() });
+  const latest = events
+    .map((e) => ({ ...e, source: sourceOfEvent(e), ts: Date.parse(new Date(e.at).toISOString()) }))
+    .filter((e) => e.source && Number.isFinite(e.ts))
+    .sort((a, b) => b.ts - a.ts)[0];
+  if (!latest) return meter;
+  const at = new Date(latest.ts).toISOString();
+  if (meter.power_source_at && Date.parse(meter.power_source_at) >= latest.ts) return meter;
+  const r = await db().run(
+    'UPDATE meters SET power_source = ?, power_source_at = ? WHERE id = ? AND (power_source_at IS NULL OR power_source_at < ?)',
+    latest.source, at, meter.id, at,
+  );
+  if (r.changes !== 1) return db().get('SELECT * FROM meters WHERE id = ?', meter.id);
+  if (latest.source !== (meter.power_source ?? 'a')) {
+    const d = describeMeterEvent(latest, meter);
+    await notify({ recipientType: 'tenant', recipientId: meter.meter_id, kind: 'power', ...d });
+    await notify({
+      recipientType: 'landlord', recipientId: meter.landlord_id, kind: 'power',
+      title: `Meter ${meter.meter_id}: ${d.title.toLowerCase()}`,
+      body: `Meter ${meter.meter_id} ${d.body.replace(/^Your meter /, '')}`,
+      details: d.details,
+      steps: ['Nothing to do: the switch is automatic.'],
+      action: 'meter',
+    });
+  }
+  return db().get('SELECT * FROM meters WHERE id = ?', meter.id);
 }

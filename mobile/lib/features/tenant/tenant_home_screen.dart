@@ -196,7 +196,7 @@ class _HeroCard extends StatelessWidget {
           Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('ESTIMATED UNITS LEFT', style: SmeterText.overline()),
+                Text('UNITS LEFT', style: SmeterText.overline()),
                 const SizedBox(height: Space.sm),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -212,7 +212,7 @@ class _HeroCard extends StatelessWidget {
             const Art3D(Art.meter, size: 96, float: true),
           ]),
           const SizedBox(height: Space.sm),
-          Text('Bought minus what your meter has used. Updates as readings arrive.', style: SmeterText.caption()),
+          if (dash.pointsNote != null) Text(dash.pointsNote!, style: SmeterText.caption()),
           // Dual-source meter with the second supply sold prepaid: its own balance.
           if (t.prepaidSourceB != null && dash.pointsB != null) ...[
             const SizedBox(height: Space.md),

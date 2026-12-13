@@ -594,6 +594,9 @@ class AppNotification {
       kind = j['kind'] as String? ?? '',
       title = j['title'] as String? ?? '',
       body = j['body'] as String? ?? '',
+      details = j['details'] as String?,
+      steps = (j['steps'] as List? ?? const []).map((s) => '$s').toList(),
+      action = j['action'] as String?,
       read = j['read'] as bool? ?? true,
       createdAt = j['createdAt'] as String?;
 
@@ -601,6 +604,15 @@ class AppNotification {
   final String kind;
   final String title;
   final String body;
+
+  /// Fuller description, shown when the notification is opened.
+  final String? details;
+
+  /// What to do next, in order.
+  final List<String> steps;
+
+  /// Screen to offer from the opened notification: home, tokens, usage, live, buy, support, meter.
+  final String? action;
   final bool read;
   final String? createdAt;
 }

@@ -5,6 +5,7 @@ import { db } from '../db.js';
 import { requireTenant } from '../auth/middleware.js';
 import { geni } from '../geni/index.js';
 import { listNotifications, markAllRead, unreadCount } from '../services/notifications.js';
+import { describeMeterEvent, sourceOfEvent } from '../services/meter-events.js';
 import { accrueServiceCharge } from '../services/service-charge.js';
 import { refreshMeter, syncDeliveries, syncPhase } from '../services/meter-sync.js';
 import { actualBalance, liveReading, monthSummary, unitsBalance, usageReport } from '../services/usage.js';
@@ -77,6 +78,7 @@ tenantRoutes.get('/dashboard', async (req, res) => {
     tenant: tenantDto(req.meter, landlord),
     points,
     pointsSource: reported ? 'meter' : 'estimate',
+    pointsNote: reported ? 'Read from your meter and kept up to date with what you buy and use.' : null,
     ...(reported ? { pointsAt: reported.at } : {}),
     ...(req.meter.dual_source && req.meter.source_b_prepaid ? { pointsB } : {}),
     month,
@@ -192,6 +194,9 @@ tenantRoutes.get('/purchases/:reference', async (req, res) => {
 });
 
 tenantRoutes.get('/notifications', async (req, res) => {
+  // Catch up on what the meter reported (power back on, PO switches) first, so
+  // the app's background check turns them into phone notifications.
+  req.meter = await refreshMeter(req.meter);
   const local = await listNotifications('tenant', req.meter.meter_id);
   // Meter-side events (tamper, low credit, relay and so on) from the head-end.
   let events = [];
@@ -201,14 +206,21 @@ tenantRoutes.get('/notifications', async (req, res) => {
       from: new Date(Date.now() - 14 * 24 * 3600 * 1000),
       to: new Date(),
     });
-    events = raw.map((e, i) => ({
-      id: `meter-${i}-${e.at}`,
-      kind: 'meter_event',
-      title: 'Meter alert',
-      body: e.content || `Meter event ${e.code}`,
-      read: true,
-      createdAt: new Date(e.at).toISOString(),
-    }));
+    events = raw
+      .map((e) => ({ e, d: describeMeterEvent(e, req.meter) }))
+      // Power-option switches are stored as their own notifications (kind 'power').
+      .filter(({ e, d }) => d && !(req.meter.dual_source && sourceOfEvent(e)))
+      .map(({ e, d }) => ({
+        id: `meter-${e.code}-${e.at}`,
+        kind: 'meter_event',
+        title: d.title,
+        body: d.body,
+        details: d.details ?? null,
+        steps: d.steps ?? [],
+        action: d.action ?? null,
+        read: true,
+        createdAt: new Date(e.at).toISOString(),
+      }));
   } catch {
     /* head-end unreachable: show local notifications only */
   }

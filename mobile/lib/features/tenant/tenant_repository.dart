@@ -8,6 +8,7 @@ class TenantDashboard {
     : tenant = TenantProfile.fromJson(Map<String, dynamic>.from(j['tenant'] as Map)),
       points = (j['points'] as num?)?.toDouble(),
       pointsB = (j['pointsB'] as num?)?.toDouble(),
+      pointsNote = j['pointsNote'] as String?,
       monthUnits = ((j['month'] as Map?)?['units'] as num? ?? 0).toDouble(),
       monthSpend = ((j['month'] as Map?)?['spend'] as num? ?? 0).toDouble(),
       monthPurchases = (j['month'] as Map?)?['purchases'] as int? ?? 0,
@@ -18,11 +19,14 @@ class TenantDashboard {
 
   final TenantProfile tenant;
 
-  /// Estimated kWh left (GPRS meters only; null for manual-token meters).
+  /// kWh left (GPRS meters only; null for manual-token meters).
   final double? points;
 
   /// Estimated kWh left on the second source (prepaid dual-source meters only).
   final double? pointsB;
+
+  /// Caption under the units left, from the server (none when it has nothing to add).
+  final String? pointsNote;
   final double monthUnits;
   final double monthSpend;
   final int monthPurchases;

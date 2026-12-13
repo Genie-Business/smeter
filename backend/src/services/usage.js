@@ -1,11 +1,11 @@
 // Usage analytics, the tenant's remaining-units estimate and the live "virtual
 // display", all derived from the head-end's load-profile curves.
-import { activePower } from './po-demo.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { geni } from '../geni/index.js';
 import { bucketConsumption, energyColumn, energyColumns, energyFromPower, liveFigures, parseCurveRow, statusFlags } from '../geni/parse.js';
 import { koboToNaira } from '../util/http.js';
+import { activePower } from './meter-events.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

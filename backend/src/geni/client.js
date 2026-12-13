@@ -399,7 +399,7 @@ export class GeniClient {
       pageSize: 50,
     }));
     return (result?.data ?? []).map((e) => ({
-      at: e.currentDate ?? e.createDate,
+      at: headEndTime(e.currentDate ?? e.createDate).toISOString(),
       code: e.eventCode,
       content: e.eventContent,
     }));

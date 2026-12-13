@@ -12,7 +12,7 @@ import { codeEmail, inviteEmail, maskEmail, sendEmail } from '../providers/email
 import { listNotifications, markAllRead, notify, unreadCount } from '../services/notifications.js';
 import { getTariffSettings } from '../services/settings.js';
 import { billedUntilAfterChange, SERVICE_PAYERS } from '../services/service-charge.js';
-import { refreshMeter, syncDeliveries, syncRelay } from '../services/meter-sync.js';
+import { refreshMeter, syncDeliveries, syncRelay, syncSupply } from '../services/meter-sync.js';
 import { liveReading } from '../services/usage.js';
 import { createPurchase, getPurchase, landlordPurchaseDto, settlePayment, vend } from '../services/vending.js';
 import { badRequest, conflict, notFound, upstream } from '../util/errors.js';
@@ -624,6 +624,13 @@ landlordRoutes.get('/ledger', async (req, res) => {
 // ---- Notifications ----------------------------------------------------------
 
 landlordRoutes.get('/notifications', async (req, res) => {
+  // Catch up on what the owner's meters reported (power back on, PO switches).
+  const watched = await db().all(
+    `SELECT * FROM meters WHERE landlord_id = ? AND status = 'active' AND delivery_mode = 'ota'
+       AND (dual_source OR relay_state = 'disconnected') LIMIT 20`,
+    req.landlord.id,
+  );
+  for (const m of watched) await syncSupply(m);
   const [data, unread] = await Promise.all([
     listNotifications('landlord', req.landlord.id),
     unreadCount('landlord', req.landlord.id),

@@ -620,27 +620,9 @@ async function meterDetail(main, meterId) {
         </div>
         <button class="btn primary" type="submit" style="margin-top:10px">Save power sources</button></form>`
         : html`<p class="muted" style="margin:4px 0 0">${m.dualSource ? m.sources.map((s) => `${s.label}${s.prepaid ? ' (prepaid)' : ' (metered only)'}`).join(' + ') : 'One power source.'}${me.role === 'owner' ? '' : ' Only account owners can change this.'}</p>`}
-      ${m.dualSource && m.power ? html`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-        <div style="flex:1;min-width:220px"><b>Power option demo</b><p class="muted" style="margin:4px 0 0">${m.power.demo
-          ? (m.power.switchesAt ? html`Running on ${m.power.label}; switches to ${m.power.next} at ${dateTime(m.power.switchesAt)}.` : html`Switched to ${m.power.label} at ${dateTime(m.power.switchedAt)}.`)
-          : html`Shows the meter on ${m.sources[0].label}, then switches it to ${m.sources[1].label} after a few minutes in the app (display only; nothing is sent to the meter).`}</p></div>
-        ${me.role === 'owner' ? html`<input class="input" id="po-min" type="number" min="1" max="120" value="5" style="width:90px" aria-label="Minutes on ${m.sources[0].label}"><span class="muted">min</span>
-          <button class="btn primary" type="button" id="po-start">${m.power.demo ? 'Restart demo' : 'Start demo'}</button>
-          ${m.power.demo ? html`<button class="btn" type="button" id="po-stop">Stop demo</button>` : ''}` : ''}
-      </div>` : ''}
     </div>
     <h2 style="margin:22px 0 10px;font-size:17px">Purchases</h2>
     <div class="table-wrap"><table><thead>${purchaseHead(false)}</thead><tbody>${purchaseRows(r.purchases, { showMeter: false })}</tbody></table></div>`);
-  const poRun = async (action) => {
-    try {
-      const minutes = Number(main.querySelector('#po-min')?.value) || 5;
-      await api(`/meters/${encodeURIComponent(m.meterId)}/po-demo`, { method: 'POST', body: { action, minutes } });
-      toast(action === 'start' ? `Demo started: ${m.sources[0].label} for ${minutes} min` : 'Demo stopped');
-      await meterDetail(main, m.meterId);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  };
   // Head-end token records (loaded on demand: several head-end calls).
   const heLoad = main.querySelector('#he-load');
   if (heLoad) heLoad.onclick = async () => {
@@ -695,10 +677,6 @@ async function meterDetail(main, meterId) {
     }
     btn.disabled = false;
   };
-  const poStart = main.querySelector('#po-start');
-  if (poStart) poStart.onclick = () => poRun('start');
-  const poStop = main.querySelector('#po-stop');
-  if (poStop) poStop.onclick = () => poRun('stop');
   const src = main.querySelector('#src');
   if (src) {
     const dual = src.querySelector('#src-dual');

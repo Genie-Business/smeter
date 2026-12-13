@@ -439,6 +439,15 @@ ALTER TABLE properties ADD COLUMN IF NOT EXISTS levy_to TEXT NOT NULL DEFAULT 'f
 -- Who received the money (labels kept for the records).
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS settled_to TEXT;
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS levy_settled_to TEXT;
+-- Notifications open to a fuller description, next steps and an in-app action.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS details TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS steps TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS action TEXT;
+-- The power option the meter last reported switching to (dual-source meters), and when.
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS power_source TEXT;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS power_source_at TEXT;
+-- When the relay last changed (our switch confirmed, or seen at the meter).
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS relay_changed_at TEXT;
 `;
 
 const INT8 = 20;
