@@ -17,7 +17,7 @@ val hasUploadKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.smeter.smeter"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
