@@ -7,7 +7,7 @@ import { geni } from '../geni/index.js';
 import { listNotifications, markAllRead, unreadCount } from '../services/notifications.js';
 import { accrueServiceCharge } from '../services/service-charge.js';
 import { refreshMeter, syncDeliveries, syncPhase } from '../services/meter-sync.js';
-import { liveReading, monthSummary, unitsBalance, usageReport } from '../services/usage.js';
+import { actualBalance, liveReading, monthSummary, unitsBalance, usageReport } from '../services/usage.js';
 import { createFmChargePayment, createPurchase, createServicePayment, getPurchase, purchaseDto, quoteFor, settlePayment, sourcePrice } from '../services/vending.js';
 import { badRequest, notFound } from '../util/errors.js';
 import { koboToNaira, nairaToKobo, pageParams, parse } from '../util/http.js';
@@ -47,7 +47,8 @@ tenantRoutes.get('/dashboard', async (req, res) => {
   req.meter = await accrueServiceCharge(await refreshMeter(req.meter)); // bills a new month before showing what's due
   req.meter = await accrueFmCharge(req.meter); // and the facility manager's charge (facility plan 3)
   await syncDeliveries({ meterId: req.meter.meter_id });
-  const [recent, landlord, last, points, pointsB, month, unread] = await Promise.all([
+  const dualPrepaid = Boolean(req.meter.dual_source && req.meter.source_b_prepaid);
+  const [recent, landlord, last, estimate, estimateB, month, unread, live] = await Promise.all([
     db().all(
       `SELECT * FROM purchases WHERE meter_id = ? AND status IN ('vended','paid','vending','pending')
        ORDER BY id DESC LIMIT 5`,
@@ -62,11 +63,21 @@ tenantRoutes.get('/dashboard', async (req, res) => {
     req.meter.dual_source && req.meter.source_b_prepaid ? unitsBalance(req.meter, 'b') : null,
     monthSummary(req.meter),
     unreadCount('tenant', req.meter.meter_id),
+    liveReading(req.meter).catch(() => null),
   ]);
+  // Prefer the credit the meter itself reports; fall back to the purchases-minus-usage estimate.
+  const [reported, reportedB] = await Promise.all([
+    actualBalance(req.meter, 'a', live).catch(() => null),
+    dualPrepaid ? actualBalance(req.meter, 'b').catch(() => null) : null,
+  ]);
+  const points = reported ? reported.kwh : estimate;
+  const pointsB = reportedB ? reportedB.kwh : estimateB;
   res.json({
     facility: await tenantFacility(req.meter),
     tenant: tenantDto(req.meter, landlord),
     points,
+    pointsSource: reported ? 'meter' : 'estimate',
+    ...(reported ? { pointsAt: reported.at } : {}),
     ...(req.meter.dual_source && req.meter.source_b_prepaid ? { pointsB } : {}),
     month,
     lastToken: last ? purchaseDto(last) : null,

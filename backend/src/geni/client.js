@@ -358,7 +358,36 @@ export class GeniClient {
   }
 
   instantaneous(args) {
-    return this.curve('/API/LoadProfile/InstantaneousValueCurve', { ...args, maxPages: 1 });
+    return this.curve('/API/LoadProfile/InstantaneousValueCurve', { maxPages: 1, ...args });
+  }
+
+  /**
+   * Ask the meter to report one register (by its reading protocol id). The
+   * answer arrives later as a reading-task record; see readingTasks().
+   */
+  async readingTask({ customerId, meterId, protocolId }) {
+    const result = await this.raw('/API/RemoteMeterTask/CreateReadingTask', [
+      this.base({ customerId, meterId, protocolId: Number(protocolId) }),
+    ]);
+    return { taskId: extractTaskId(result) };
+  }
+
+  /** Recent reading-task records for a meter, newest first. */
+  async readingTasks(meterId, { pageSize = 40 } = {}) {
+    const result = await this.raw('/API/RemoteMeterTask/GetReadingTask', this.base({ lang: 'en', meterId, pageNumber: 1, pageSize }));
+    const when = (v) => (v ? headEndTime(v) : null);
+    return (result?.data ?? [])
+      .filter((t) => String(t.meterId) === String(meterId))
+      .map((t) => ({
+        id: String(t.id),
+        name: String(t.dataPrefix || t.name || ''),
+        data: t.data == null ? null : String(t.data),
+        status: TASK_STATUS[Number(t.status)] ?? 'pending',
+        createdAt: when(t.createDate),
+        updatedAt: when(t.updateDate),
+      }))
+      .filter((t) => t.createdAt && !Number.isNaN(t.createdAt.getTime()))
+      .sort((a, b) => b.createdAt - a.createdAt);
   }
 
   async events({ meterId, from, to }) {

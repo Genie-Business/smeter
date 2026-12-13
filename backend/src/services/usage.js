@@ -4,7 +4,7 @@ import { activePower } from './po-demo.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { geni } from '../geni/index.js';
-import { bucketConsumption, energyColumn, energyColumns, liveFigures, parseCurveRow, statusFlags } from '../geni/parse.js';
+import { bucketConsumption, energyColumn, energyColumns, energyFromPower, liveFigures, parseCurveRow, statusFlags } from '../geni/parse.js';
 import { koboToNaira } from '../util/http.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -86,7 +86,7 @@ async function readings(meter, from, to) {
     from: since,
     to,
   });
-  return rows.map(parseCurveRow)
+  const rs = rows.map(parseCurveRow)
     .filter((r) => r.at >= start)
     .map((r) => {
       if (!meter.dual_source) {
@@ -100,7 +100,26 @@ async function readings(meter, from, to) {
         kwhB: b === undefined ? NaN : r.values[b],
       };
     });
+  if (rs.some((r) => Number.isFinite(r.kwh))) return rs;
+  return powerReadings(meter, since, to);
 }
+
+/**
+ * Fallback when the head-end keeps no energy curve for a meter: cumulative
+ * readings worked out from its (hourly) instantaneous power samples. The array
+ * is tagged fromPower so callers bucket it as cumulative.
+ */
+async function powerReadings(meter, from, to) {
+  const rows = await geni().instantaneous({ meterId: meter.meter_id, isThreePhase: meter.is_three_phase, from, to, maxPages: 10 });
+  const rs = energyFromPower(rows.map(parseCurveRow)
+    .filter((r) => r.at >= from)
+    .map((r) => ({ at: r.at, kw: liveFigures(r.values, { powerUnit: config.geni.powerUnit }).kw })));
+  rs.fromPower = true;
+  return rs;
+}
+
+/** How to bucket a set of readings. */
+const modeOf = (rs) => (rs.fromPower ? 'cumulative' : config.geni.energyMode);
 
 /** Readings of source B as plain { at, kwh } rows, for bucketConsumption. */
 const sourceB = (rs) => rs.map((r) => ({ at: r.at, kwh: r.kwhB }));
@@ -224,7 +243,7 @@ export async function usageReport(meter, unitPriceKobo, period = 'month', anchor
   const from = new Date(prev.start.getTime() - 2 * 60 * 60 * 1000); // one reading before, for deltas
   const to = new Date(Math.min(win.end.getTime(), nowTs));
   const rs = from < to ? await readings(meter, from, to) : [];
-  const mode = config.geni.energyMode;
+  const mode = modeOf(rs);
 
   let cur = summarise(win, bucketConsumption(rs, win.bucketOf, mode), nowTs);
   let before = summarise(prev, bucketConsumption(rs, prev.bucketOf, mode), nowTs);
@@ -268,7 +287,9 @@ export async function usageReport(meter, unitPriceKobo, period = 'month', anchor
     unitPrice: price,
     ...(sources ? { dualSource: true, sources } : {}),
     readings: rs.length,
-    note: rs.length
+    note: rs.length && rs.fromPower
+      ? 'Worked out from the power readings your meter sends every hour, so recent use shows within about an hour.'
+      : rs.length
       ? 'The data you see may be 24 to 36 hours old. Readings arrive from the meter network on a delay.'
       : 'Your meter hasn’t sent usage readings for this period yet. They appear here once the meter network receives them.',
   };
@@ -302,13 +323,90 @@ export async function unitsBalance(meter, source = 'a') {
   try {
     const rs = await readings(meter, new Date(new Date(row.first).getTime() - 2 * 60 * 60 * 1000), new Date());
     const firstTs = new Date(row.first).getTime();
-    const used = [...bucketConsumption(source === 'b' ? sourceB(rs) : rs, (t) => (t.getTime() >= firstTs ? 'x' : undefined), config.geni.energyMode).values()]
+    const used = [...bucketConsumption(source === 'b' ? sourceB(rs) : rs, (t) => (t.getTime() >= firstTs ? 'x' : undefined), modeOf(rs)).values()]
       .reduce((s, v) => s + v, 0);
     return round(Math.max(0, row.units - used));
   } catch (err) {
     console.error('[usage] balance unavailable', err.message);
     return null;
   }
+}
+
+/** How old a meter-reported balance may be before the estimate is shown instead. */
+const BALANCE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The credit (kWh) the meter itself last reported, if recent: { kwh, at } or null. */
+export function meterReportedBalance(live, now = Date.now()) {
+  const kwh = live?.meterBalanceKwh;
+  if (kwh == null || !Number.isFinite(kwh) || !live.readingAt) return null;
+  const at = new Date(live.readingAt).getTime();
+  if (!Number.isFinite(at) || now - at > BALANCE_MAX_AGE_MS) return null;
+  return { kwh: round(Math.max(0, kwh)), at: new Date(at).toISOString() };
+}
+
+// The meter's "Residual Amount" register: the credit it actually holds.
+const RESIDUAL = /residual\s*amount/i;
+const S2 = /s2\b/i;
+// Ask the meter again at most this often (when a reading protocol id is set).
+const BALANCE_REFRESH_MS = 30 * 60 * 1000;
+const residualCache = new Map();
+
+/**
+ * Latest remaining credit the meter reported through a reading task ({ kwh, at }
+ * or null), from the console's reads or ours. When a reading protocol id is
+ * configured, also asks the meter for a fresh one now and then (not awaited:
+ * the answer is picked up on a later call).
+ */
+export async function residualReading(meter, source = 'a') {
+  if (meter.delivery_mode === 'manual') return null;
+  const key = `${meter.meter_id}:${source}`;
+  const hit = residualCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const client = geni();
+  if (typeof client.readingTasks !== 'function') return null;
+  const tasks = (await client.readingTasks(meter.meter_id).catch(() => null)) ?? [];
+  const mine = tasks.filter((t) => RESIDUAL.test(t.name) && S2.test(t.name) === (source === 'b'));
+  const done = mine.find((t) => t.status === 'success' && t.data != null && Number.isFinite(Number.parseFloat(t.data)));
+  const protocolId = source === 'b' ? config.geni.balanceProtocolIdB : config.geni.balanceProtocolId;
+  const asked = mine[0]?.createdAt?.getTime() ?? 0;
+  if (protocolId && meter.customer_id && Date.now() - asked > BALANCE_REFRESH_MS) {
+    client.readingTask({ customerId: meter.customer_id, meterId: meter.meter_id, protocolId })
+      .catch((err) => console.warn('[usage] balance reading request failed', err.message));
+  }
+  const at = done ? done.updatedAt ?? done.createdAt : null;
+  const value = done ? { kwh: Number.parseFloat(done.data), at: at.toISOString() } : null;
+  residualCache.set(key, { value, expires: Date.now() + 60 * 1000 });
+  return value;
+}
+
+/**
+ * The meter's actual remaining credit, brought up to now ({ kwh, at } or null):
+ * its last reported "Residual Amount" (or a balance column in the live reading),
+ * plus units vended since and minus energy used since. Null when the meter
+ * hasn't reported one within the last day, so callers fall back to the estimate.
+ */
+export async function actualBalance(meter, source = 'a', live = null) {
+  if (meter.delivery_mode === 'manual') return null;
+  const register = await residualReading(meter, source).catch(() => null);
+  const fromLive = source === 'a' ? meterReportedBalance(live) : null;
+  const latest = [register, fromLive].filter(Boolean).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0];
+  if (!latest || Date.now() - Date.parse(latest.at) > BALANCE_MAX_AGE_MS) return null;
+  const at = new Date(latest.at);
+  const bought = await db().get(
+    `SELECT COALESCE(SUM(units), 0) AS units FROM purchases
+     WHERE meter_id = ? AND status = 'vended' AND kind = 'units' AND source = ? AND vended_at > ?`,
+    meter.meter_id, source, at.toISOString(),
+  );
+  let used = 0;
+  try {
+    const rs = await readings(meter, new Date(at.getTime() - 2 * 60 * 60 * 1000), new Date());
+    const atTs = at.getTime();
+    used = [...bucketConsumption(source === 'b' ? sourceB(rs) : rs, (t) => (t.getTime() > atTs ? 'x' : undefined), modeOf(rs)).values()]
+      .reduce((sum, v) => sum + v, 0);
+  } catch (err) {
+    console.warn('[usage] usage since the balance reading unavailable', err.message);
+  }
+  return { kwh: round(Math.max(0, latest.kwh + Number(bought.units) - used)), at: latest.at };
 }
 
 const liveCache = new Map();

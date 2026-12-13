@@ -87,6 +87,11 @@ export const config = {
     disconnectData: env.GENI_DISCONNECT_DATA ?? '',
     reconnectProtocolId: num('GENI_RECONNECT_PROTOCOL_ID', 20000),
     reconnectData: env.GENI_RECONNECT_DATA ?? '',
+    // Reading-task protocol ids for the meter's remaining-credit registers
+    // ("Residual Amount", and "Residual Amount-S2" for source B). 0 = don't ask
+    // the meter; balances the console reads are still picked up.
+    balanceProtocolId: num('GENI_BALANCE_PROTOCOL_ID', 0),
+    balanceProtocolIdB: num('GENI_BALANCE_PROTOCOL_ID_B', 0),
     // Unit of the instantaneous "Active Power" columns when the label doesn't say.
     powerUnit: env.GENI_POWER_UNIT === 'kW' ? 'kW' : 'W',
     pushTokensOta: bool('GENI_PUSH_TOKENS_OTA', true),

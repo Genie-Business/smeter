@@ -145,6 +145,25 @@ export const powerColumn = (values) => pickColumn(values, [/active.*power/i, /po
 export const balanceColumn = (values) => pickColumn(values, [/balance/i, /credit/i, /remain/i]);
 
 /**
+ * Cumulative energy readings ({ at, kwh }) built from instantaneous power
+ * samples ({ at, kw }), for meters whose head-end keeps no energy curve. Energy
+ * between two samples is their average power times the gap; gaps longer than
+ * maxGapMs (meter offline, missing rows) add nothing.
+ */
+export function energyFromPower(samples, { maxGapMs = 3 * 60 * 60 * 1000 } = {}) {
+  const sorted = samples
+    .filter((s) => Number.isFinite(s.kw) && !Number.isNaN(s.at.getTime()))
+    .sort((a, b) => a.at - b.at);
+  let kwh = 0;
+  return sorted.map((s, i) => {
+    const prev = sorted[i - 1];
+    const gap = prev ? s.at - prev.at : 0;
+    if (prev && gap > 0 && gap <= maxGapMs) kwh += ((Math.max(0, prev.kw) + Math.max(0, s.kw)) / 2) * (gap / 3600000);
+    return { at: s.at, kwh };
+  });
+}
+
+/**
  * Consumption per bucket from energy readings.
  * mode 'cumulative': readings are register totals → attribute positive deltas
  * between consecutive readings to the bucket of the later reading.
