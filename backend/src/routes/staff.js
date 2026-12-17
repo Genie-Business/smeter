@@ -24,6 +24,7 @@ import {
   SERVICE_KINDS, headEndTokenRecords, issueServiceToken, listServiceTokens, listSettingTasks, sendSettingTask,
 } from '../services/service-tokens.js';
 import { liveReading, unitsBalance } from '../services/usage.js';
+import { unverifiedPayoutAccounts } from '../services/payout-accounts.js';
 import { landlordPurchaseDto } from '../services/vending.js';
 import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/errors.js';
 import { koboToNaira, pageParams, parse } from '../util/http.js';
@@ -75,6 +76,11 @@ staffRoutes.post('/users', requireStaff({ role: 'owner' }), async (req, res) => 
 });
 
 // ---- Overview ----------------------------------------------------------------
+
+// Payout accounts Paystack hasn't verified (it holds their payouts). Read-only.
+staffRoutes.get('/payout-accounts/unverified', async (_req, res) => {
+  res.json(await unverifiedPayoutAccounts());
+});
 
 staffRoutes.get('/overview', async (_req, res) => {
   const one = (sql, ...a) => db().get(sql, ...a);

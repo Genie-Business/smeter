@@ -98,6 +98,16 @@ class PaystackPayments {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
+  /** Whether Paystack has verified a payout account (it holds payouts until then). Read-only. */
+  async settlementAccountStatus(settlementRef) {
+    const data = await this.call('GET', `/subaccount/${encodeURIComponent(settlementRef)}`);
+    return {
+      verified: data.is_verified === true,
+      active: data.active !== false,
+      bank: [data.settlement_bank, data.account_number].filter(Boolean).join(' '),
+    };
+  }
+
   async listBanks() {
     const data = await this.call('GET', '/bank?country=nigeria&perPage=100');
     return data.map((b) => ({ name: b.name, code: b.code }));
@@ -205,6 +215,10 @@ class MockPayments {
   }
 
   tagged = new Set();
+
+  async settlementAccountStatus(settlementRef) {
+    return { verified: !String(settlementRef).includes('unv'), active: true, bank: 'Mock Bank 0123456789' };
+  }
 
   async tagSettlementAccount(settlementRef) {
     this.tagged.add(settlementRef);

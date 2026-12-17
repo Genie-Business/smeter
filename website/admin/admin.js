@@ -282,6 +282,33 @@ const purchaseHead = (showMeter = true) =>
   html`<tr><th>When</th>${showMeter ? html`<th>Meter</th>` : ''}<th class="r">Total</th><th class="r">kWh</th><th class="r">Owner gets</th><th>Status</th><th>Reference</th></tr>`;
 
 // Overview
+// Payout accounts Paystack hasn't verified: it holds their payouts until someone verifies them.
+async function payoutWarning(main) {
+  const box = main.querySelector('#payout-warn');
+  if (!box) return;
+  try {
+    const r = await api('/payout-accounts/unverified');
+    if (!r.accounts.length) return render(box, '');
+    const why = { unverified: 'Not verified on Paystack', inactive: 'Inactive on Paystack', unchecked: 'Couldn’t check with Paystack' };
+    const who = { owner: 'Owner', facility_manager: 'Facility manager', property: 'Property payout account' };
+    render(box, html`<div class="card" style="margin-bottom:14px;border-color:var(--warn,#d97706)">
+      <h2 style="margin:0 0 6px">Payouts on hold: ${r.accounts.length} payout account${r.accounts.length === 1 ? '' : 's'} not verified</h2>
+      <p class="muted" style="margin:0 0 10px">Paystack holds payouts to these accounts, so the people below aren’t paid until they’re fixed. In the Paystack dashboard, open Subaccounts and use “Verify subaccounts” (check the account name matches the bank’s records).</p>
+      <div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Payout account</th><th>Bank details</th><th>Problem</th></tr></thead><tbody>
+        ${r.accounts.map((a) => html`<tr>
+          <td>${a.type === 'owner' ? html`<a href="#/owners/${a.id}">${a.name}</a>` : a.name}${a.phone ? html`<div class="muted">${a.phone}</div>` : ''}</td>
+          <td>${who[a.type] ?? a.type}</td>
+          <td class="mono">${a.ref}</td>
+          <td>${a.bank || '—'}</td>
+          <td><span class="pill warn">${why[a.problem] ?? a.problem}</span>${a.detail ? html`<div class="muted">${a.detail}</div>` : ''}</td>
+        </tr>`)}
+      </tbody></table></div>
+    </div>`);
+  } catch {
+    /* Paystack unreachable: leave the overview as it is */
+  }
+}
+
 async function overview(main) {
   const o = await api('/overview');
   attention = o.attention;
@@ -289,6 +316,7 @@ async function overview(main) {
   render(main, html`
     <div class="page-head"><div><h1>Overview</h1><p>Last 30 days across every meter on smeter.</p></div>
       <a class="btn" href="${SITE}/" target="_blank" rel="noopener">View website ↗</a></div>
+    <div id="payout-warn"></div>
     <div class="grid g4">
       <div class="card kpi"><div class="label">Collected (30 days)</div><div class="value">${nairaWhole(o.last30.gross)}</div><div class="sub">${num(o.last30.purchases)} purchases · ${num(o.last30.units)} kWh</div></div>
       <div class="card kpi"><div class="label">Paid to owners</div><div class="value">${nairaWhole(o.last30.toOwners)}</div><div class="sub">Fees ${nairaWhole(o.last30.fees)}</div></div>
@@ -315,6 +343,7 @@ async function overview(main) {
     </div>`);
   const count = document.querySelector('.side a[href="#/leads"] .count');
   if (!count && attention.newLeads) document.querySelector('.side a[href="#/leads"]').insertAdjacentHTML('beforeend', `<span class="count">${attention.newLeads}</span>`);
+  payoutWarning(main);
 }
 
 // Owners
