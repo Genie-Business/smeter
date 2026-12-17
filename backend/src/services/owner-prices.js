@@ -30,8 +30,8 @@ export async function setOwnerPrices(previous, { unitPrice, unitPriceB }) {
     }
   }
   // The utility's regulated floor applies to source A only; source B is the owner's own supply.
-  if (unitPriceB !== undefined && unitPriceB > limits.maxUnitPriceNaira) {
-    throw badRequest(`The maximum is ₦${limits.maxUnitPriceNaira} per kWh`, { unitPriceB: `At most ₦${limits.maxUnitPriceNaira}` });
+  if (unitPriceB !== undefined && unitPriceB > limits.maxUnitPriceBNaira) {
+    throw badRequest(`The maximum for the second source is ₦${limits.maxUnitPriceBNaira} per kWh`, { unitPriceB: `At most ₦${limits.maxUnitPriceBNaira}` });
   }
   await db().run(
     'UPDATE landlords SET unit_price_kobo = ?, unit_price_b_kobo = ? WHERE id = ?',

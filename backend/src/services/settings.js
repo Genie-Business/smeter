@@ -115,6 +115,7 @@ export const paymentSettingsDefaults = envDefaults;
 
 const tariffDefaults = () => ({
   maxUnitPriceNaira: config.tariff.maxUnitPriceNaira,
+  maxUnitPriceBNaira: config.tariff.maxUnitPriceBNaira,
   baseUnitCostNaira: config.tariff.baseUnitCostNaira,
   gprsFeeSinglePhaseNaira: config.tariff.gprsFeeSinglePhaseNaira,
   gprsFeeThreePhaseNaira: config.tariff.gprsFeeThreePhaseNaira,
@@ -127,6 +128,7 @@ const monthlyFee = (what) =>
 export const tariffSettingsSchema = z
   .object({
     maxUnitPriceNaira: z.coerce.number({ error: 'Enter the maximum price' }).positive('The maximum must be above ₦0').max(100_000, 'The maximum is too high'),
+    maxUnitPriceBNaira: z.coerce.number({ error: 'Enter the maximum PO 2 price' }).positive('The PO 2 maximum must be above ₦0').max(100_000, 'The PO 2 maximum is too high'),
     baseUnitCostNaira: z.coerce.number({ error: 'Enter the utility cost' }).positive('The utility cost must be above ₦0').max(100_000, 'The utility cost is too high'),
     gprsFeeSinglePhaseNaira: monthlyFee('single-phase'),
     gprsFeeThreePhaseNaira: monthlyFee('three-phase'),
@@ -189,15 +191,17 @@ export async function resetTariffSettings() {
 /** Owners whose current price falls outside the limits (shown as a warning in the admin). */
 export async function tariffImpact(s) {
   const max = Math.round(s.maxUnitPriceNaira * 100);
+  const maxB = Math.round(s.maxUnitPriceBNaira * 100);
   const base = Math.round(s.baseUnitCostNaira * 100);
   const row = await db().get(
     `SELECT COUNT(*) FILTER (WHERE unit_price_kobo > ?) AS above_max,
+            COUNT(*) FILTER (WHERE unit_price_b_kobo > ?) AS above_max_b,
             COUNT(*) FILTER (WHERE unit_price_kobo > 0 AND unit_price_kobo < ?) AS below_cost,
             COUNT(*) FILTER (WHERE unit_price_kobo > 0) AS priced
      FROM landlords`,
-    max, base,
+    max, maxB, base,
   );
-  return { aboveMax: row.above_max, belowCost: row.below_cost, priced: row.priced };
+  return { aboveMax: row.above_max, aboveMaxB: row.above_max_b, belowCost: row.below_cost, priced: row.priced };
 }
 
 export const tariffSettingsDefaults = tariffDefaults;

@@ -1376,7 +1376,8 @@ async function paymentSettings(main) {
 
 // Unit price limits
 const TARIFF_FIELDS = [
-  ['maxUnitPriceNaira', 'Maximum price per kWh', 'The highest price an owner can charge (the regulated cap).'],
+  ['maxUnitPriceNaira', 'Maximum price per kWh (PO 1)', 'The highest price an owner can charge for the main supply (the regulated cap).'],
+  ['maxUnitPriceBNaira', 'Maximum price per kWh (PO 2)', 'The highest price an owner can charge for the second power source, e.g. a generator. There is no floor for PO 2.'],
   ['baseUnitCostNaira', 'Utility cost per kWh', 'What an owner pays the utility for each kWh. Owners can’t price below it; the difference is their margin. All power money settles to the owner.'],
 ];
 // GPRS service charge: keeps automatic-delivery meters online. The owner picks
@@ -1434,11 +1435,13 @@ async function tariffSettings(main) {
       ? html`<dl class="kv">
           <dt>Price range</dt><dd>${naira(s.baseUnitCostNaira)} to ${naira(s.maxUnitPriceNaira)} per kWh</dd>
           <dt>Most an owner earns</dt><dd>${naira(s.maxUnitPriceNaira - s.baseUnitCostNaira)} per kWh</dd>
+          <dt>PO 2 price range</dt><dd>Up to ${naira(s.maxUnitPriceBNaira)} per kWh</dd>
         </dl>`
       : '');
     const lines = [];
     if (impact?.belowCost) lines.push(html`<div class="err-box">${num(impact.belowCost)} owner${impact.belowCost === 1 ? ' is' : 's are'} priced below this utility cost. Their tenants can’t buy power until they raise their price.</div>`);
     if (impact?.aboveMax) lines.push(html`<div class="err-box" style="background:var(--warn-soft);color:var(--warn)">${num(impact.aboveMax)} owner${impact.aboveMax === 1 ? ' is' : 's are'} priced above this maximum. Their current price stays until they change it.</div>`);
+    if (impact?.aboveMaxB) lines.push(html`<div class="err-box" style="background:var(--warn-soft);color:var(--warn)">${num(impact.aboveMaxB)} owner${impact.aboveMaxB === 1 ? ' has a PO 2 price' : 's have PO 2 prices'} above the PO 2 maximum. Their current price stays until they change it.</div>`);
     if (!lines.length && impact) {
       lines.push(html`<p class="muted" style="margin:0">${impact.priced
         ? `All ${num(impact.priced)} owner${impact.priced === 1 ? '' : 's'} with a price ${impact.priced === 1 ? 'is' : 'are'} within these limits.`

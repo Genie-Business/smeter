@@ -122,6 +122,8 @@ export const config = {
   tariff: {
     // Regulatory cap on the landlord price per kWh (e.g. NERC band A ceiling).
     maxUnitPriceNaira: num('MAX_UNIT_PRICE_NAIRA', 250),
+    // Cap for the second power source (PO 2, e.g. a generator); starts at PO 1's cap.
+    maxUnitPriceBNaira: num('MAX_UNIT_PRICE_B_NAIRA', num('MAX_UNIT_PRICE_NAIRA', 250)),
     // Base utility cost per kWh, used for the profit/markup ledger.
     baseUnitCostNaira: num('BASE_UNIT_COST_NAIRA', 209.5),
     // Monthly service charge that keeps a GPRS (automatic delivery) meter online.

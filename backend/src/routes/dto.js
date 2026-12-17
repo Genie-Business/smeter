@@ -44,6 +44,7 @@ export function landlordDto(l) {
     deletedAt: l.deleted_at ?? null, // deactivated by the owner (Delete account)
     tariffLimits: {
       max: tariffNow().maxUnitPriceNaira,
+      maxB: tariffNow().maxUnitPriceBNaira, // second power source (PO 2)
       baseCost: tariffNow().baseUnitCostNaira,
       // Monthly GPRS service charge per automatic-delivery meter.
       gprsFeeSinglePhase: tariffNow().gprsFeeSinglePhaseNaira,

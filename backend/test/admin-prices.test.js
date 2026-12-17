@@ -55,3 +55,18 @@ test('staff add PO 2 to a meter and sell it prepaid at the PO 2 price', async ()
   const detail = await api.call('GET', `/v1/staff/landlords/${ownerId}`, { token: staff });
   assert.equal(detail.body.meters[0].dualSource, true);
 });
+
+test('PO 2 has its own price limit', async () => {
+  const set = await api.call('PUT', '/v1/staff/settings/tariff', { token: staff, body: { maxUnitPriceBNaira: 600 } });
+  assert.equal(set.status, 200, set.text);
+  assert.equal(set.body.settings.maxUnitPriceBNaira, 600);
+  // Above PO 1's cap, within PO 2's: allowed for PO 2 only.
+  const ok = await api.call('PUT', '/v1/landlord/tariff', { token: owner, body: { unitPriceB: 550 } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.body.landlord.unitPriceB, 550);
+  assert.equal(ok.body.landlord.tariffLimits.maxB, 600);
+  assert.equal((await api.call('PUT', '/v1/landlord/tariff', { token: owner, body: { unitPrice: 550 } })).status, 400);
+  const over = await api.call('PUT', `/v1/staff/landlords/${ownerId}/tariff`, { token: staff, body: { unitPriceB: 650 } });
+  assert.equal(over.status, 400);
+  assert.match(over.body.error.message, /second source is ₦600/);
+});
