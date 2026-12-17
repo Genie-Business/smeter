@@ -97,3 +97,18 @@ test('actual balance is the meter register less the energy used since it was rea
     await api.close();
   }
 });
+
+test('units left counts forward from the figure read off the meter display', async () => {
+  const api = await startServer();
+  try {
+    const { unitsBalance } = await import('../src/services/usage.js');
+    setGeni(powerOnlyHeadEnd());
+    const at = new Date(Math.floor(Date.now() / H) * H - 3 * H).toISOString();
+    const left = await unitsBalance({ ...meter('M4'), balance_anchor_kwh: 12, balance_anchor_at: at });
+    // 0.5 kW for about 3 hours since the reading.
+    assert.ok(left < 12 && left > 10, `units left ${left}`);
+  } finally {
+    setGeni(null);
+    await api.close();
+  }
+});

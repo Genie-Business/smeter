@@ -23,7 +23,7 @@ import { changeDto, propertyDto } from '../services/properties.js';
 import {
   SERVICE_KINDS, headEndTokenRecords, issueServiceToken, listServiceTokens, listSettingTasks, sendSettingTask,
 } from '../services/service-tokens.js';
-import { liveReading } from '../services/usage.js';
+import { liveReading, unitsBalance } from '../services/usage.js';
 import { landlordPurchaseDto } from '../services/vending.js';
 import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/errors.js';
 import { koboToNaira, pageParams, parse } from '../util/http.js';
@@ -262,9 +262,32 @@ staffRoutes.get('/meters/:meterId', async (req, res) => {
     common,
     servedBy,
     live,
+    balance: m.status === 'removed' ? null : await meterBalanceView(m),
     purchases: purchases.map(landlordPurchaseDto),
   });
 });
+
+// Units shown on the meter's display right now: units left counts forward from it.
+staffRoutes.put('/meters/:meterId/balance', requireStaff({ role: 'owner' }), async (req, res) => {
+  const meter = await db().get("SELECT * FROM meters WHERE meter_id = ? AND status != 'removed'", req.params.meterId);
+  if (!meter) throw notFound('Meter not found');
+  const body = parse(z.object({ kwh: z.coerce.number().min(0, 'Enter the units on the meter display').max(100000).nullable() }), req.body);
+  const updated = await db().get(
+    'UPDATE meters SET balance_anchor_kwh = ?, balance_anchor_at = ? WHERE id = ? RETURNING *',
+    body.kwh, body.kwh == null ? null : now(), meter.id,
+  );
+  res.json({ balance: await meterBalanceView(updated) });
+});
+
+async function meterBalanceView(m) {
+  if (m.delivery_mode === 'manual' || m.kind === 'common') return null;
+  const kwh = await unitsBalance(m).catch(() => null);
+  return {
+    kwh,
+    anchorKwh: m.balance_anchor_kwh == null ? null : Number(m.balance_anchor_kwh),
+    anchorAt: m.balance_anchor_at ?? null,
+  };
+}
 
 // ---- Properties with several owners ---------------------------------------------------
 

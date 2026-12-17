@@ -78,7 +78,11 @@ tenantRoutes.get('/dashboard', async (req, res) => {
     tenant: tenantDto(req.meter, landlord),
     points,
     pointsSource: reported ? 'meter' : 'estimate',
-    pointsNote: reported ? 'Read from your meter and kept up to date with what you buy and use.' : null,
+    pointsNote: reported
+      ? 'Read from your meter and kept up to date with what you buy and use.'
+      : req.meter.balance_anchor_at
+      ? 'Counted from your meter’s own reading, plus what you’ve bought and less what you’ve used since.'
+      : null,
     ...(reported ? { pointsAt: reported.at } : {}),
     ...(req.meter.dual_source && req.meter.source_b_prepaid ? { pointsB } : {}),
     month,

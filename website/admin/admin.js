@@ -599,6 +599,16 @@ async function meterDetail(main, meterId) {
       ${me.role === 'owner' ? html`<a class="btn" href="#/service-tokens?meter=${m.meterId}">${icon('shield')} Issue a token</a>` : ''}
       <button class="btn" type="button" id="he-load">Head-end token records</button>
     </div><div id="he-out"></div></div>
+    ${r.balance ? html`<div class="card" style="margin-top:14px"><h2 style="margin:0 0 6px">Units left</h2>
+      <p style="margin:0 0 6px"><b style="font-size:20px">${r.balance.kwh == null ? '—' : `${r.balance.kwh} kWh`}</b>
+        <span class="muted">${r.balance.anchorAt ? `counted from ${r.balance.anchorKwh} kWh on the meter at ${dateTime(r.balance.anchorAt)}` : 'estimated from purchases and usage'}</span></p>
+      <p class="muted" style="margin:0 0 10px">If this doesn’t match the meter, enter the units shown on the meter’s display now. smeter then counts forward from it: plus tokens bought, less what the meter uses. The tenant’s app updates too.</p>
+      <div id="bal-err"></div>
+      ${me.role === 'owner' && m.status !== 'removed' ? html`<form id="bal" novalidate style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+        <div class="field" style="margin:0"><label for="bal-kwh">Units on the meter display (kWh)</label><input class="input mono" id="bal-kwh" inputmode="decimal" required style="width:160px"></div>
+        <button class="btn primary" type="submit">Set units left</button>
+        ${r.balance.anchorAt ? html`<button class="btn" type="button" id="bal-clear">Go back to the estimate</button>` : ''}</form>` : ''}
+    </div>` : ''}
     <div class="card" style="margin-top:14px"><h2 style="margin:0 0 6px">Meter settings</h2>
       <p class="muted" style="margin:0 0 10px">Write one setting on the meter over GPRS, by the head-end’s protocol id for that setting (from the Geni console’s setting list). For advanced use.</p>
       <div id="st-err"></div>
@@ -677,6 +687,26 @@ async function meterDetail(main, meterId) {
     }
     btn.disabled = false;
   };
+  const balSave = async (kwh) => {
+    try {
+      await api(`/meters/${encodeURIComponent(m.meterId)}/balance`, { method: 'PUT', body: { kwh } });
+      toast(kwh == null ? 'Back to the estimate' : 'Units left updated');
+      await meterDetail(main, m.meterId);
+    } catch (err) {
+      render(main.querySelector('#bal-err'), html`<div class="err-box">${err.message}</div>`);
+    }
+  };
+  const bal = main.querySelector('#bal');
+  if (bal) {
+    bal.onsubmit = (e) => {
+      e.preventDefault();
+      const v = Number(String(main.querySelector('#bal-kwh').value).replace(',', '.'));
+      if (!Number.isFinite(v) || v < 0) return render(main.querySelector('#bal-err'), html`<div class="err-box">Enter the units shown on the meter, e.g. 12.5</div>`);
+      balSave(v);
+    };
+  }
+  const balClear = main.querySelector('#bal-clear');
+  if (balClear) balClear.onclick = () => balSave(null);
   const src = main.querySelector('#src');
   if (src) {
     const dual = src.querySelector('#src-dual');

@@ -448,6 +448,10 @@ ALTER TABLE meters ADD COLUMN IF NOT EXISTS power_source TEXT;
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS power_source_at TEXT;
 -- When the relay last changed (our switch confirmed, or seen at the meter).
 ALTER TABLE meters ADD COLUMN IF NOT EXISTS relay_changed_at TEXT;
+-- Units the meter itself showed at a point in time (read off its display by staff),
+-- so units left counts forward from a known figure instead of from old purchases.
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS balance_anchor_kwh DOUBLE PRECISION;
+ALTER TABLE meters ADD COLUMN IF NOT EXISTS balance_anchor_at TEXT;
 `;
 
 const INT8 = 20;

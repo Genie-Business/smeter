@@ -313,6 +313,9 @@ export async function monthSummary(meter) {
 
 export async function unitsBalance(meter, source = 'a') {
   if (meter.delivery_mode === 'manual') return null; // no readings to subtract
+  if (source === 'a' && meter.balance_anchor_at != null && meter.balance_anchor_kwh != null) {
+    return anchoredBalance(meter, { kwh: Number(meter.balance_anchor_kwh), at: meter.balance_anchor_at });
+  }
   const since = new Date(Math.max(Date.now() - 90 * DAY, tenancyStart(meter).getTime())).toISOString();
   const row = await db().get(
     `SELECT COALESCE(SUM(units), 0) AS units, MIN(vended_at) AS first FROM purchases
@@ -326,6 +329,28 @@ export async function unitsBalance(meter, source = 'a') {
     const used = [...bucketConsumption(source === 'b' ? sourceB(rs) : rs, (t) => (t.getTime() >= firstTs ? 'x' : undefined), modeOf(rs)).values()]
       .reduce((s, v) => s + v, 0);
     return round(Math.max(0, row.units - used));
+  } catch (err) {
+    console.error('[usage] balance unavailable', err.message);
+    return null;
+  }
+}
+
+/**
+ * Units left counted forward from a known figure: what the meter held at `at`,
+ * plus units vended since, minus energy used since. Null if usage can't be read.
+ */
+async function anchoredBalance(meter, { kwh, at }, source = 'a') {
+  const bought = await db().get(
+    `SELECT COALESCE(SUM(units), 0) AS units FROM purchases
+     WHERE meter_id = ? AND status = 'vended' AND kind = 'units' AND source = ? AND vended_at > ?`,
+    meter.meter_id, source, new Date(at).toISOString(),
+  );
+  try {
+    const atTs = new Date(at).getTime();
+    const rs = await readings(meter, new Date(atTs - 2 * 60 * 60 * 1000), new Date());
+    const used = [...bucketConsumption(source === 'b' ? sourceB(rs) : rs, (t) => (t.getTime() > atTs ? 'x' : undefined), modeOf(rs)).values()]
+      .reduce((sum, v) => sum + v, 0);
+    return round(Math.max(0, kwh + Number(bought.units) - used));
   } catch (err) {
     console.error('[usage] balance unavailable', err.message);
     return null;
