@@ -25,6 +25,7 @@ import {
 } from '../services/service-tokens.js';
 import { liveReading, unitsBalance } from '../services/usage.js';
 import { unverifiedPayoutAccounts } from '../services/payout-accounts.js';
+import { ownerPricesSchema, setOwnerPrices } from '../services/owner-prices.js';
 import { landlordPurchaseDto } from '../services/vending.js';
 import { badRequest, conflict, notFound, unauthorized, upstream } from '../util/errors.js';
 import { koboToNaira, pageParams, parse } from '../util/http.js';
@@ -168,6 +169,27 @@ staffRoutes.get('/landlords', async (req, res) => {
     pageSize,
     total: n,
   });
+});
+
+// Set an owner's prices for them (account owners only: it changes what tenants pay).
+staffRoutes.put('/landlords/:id/tariff', requireStaff({ role: 'owner' }), async (req, res) => {
+  const l = await db().get('SELECT * FROM landlords WHERE id = ?', Number(req.params.id));
+  if (!l || l.deleted_at) throw notFound('Property owner not found');
+  const body = parse(ownerPricesSchema, req.body);
+  const updated = await setOwnerPrices(l, body);
+  const fmt = (n) => `₦${n.toFixed(2)}`;
+  const parts = [
+    body.unitPrice !== undefined ? `${fmt(body.unitPrice)} per kWh for the main supply (PO 1)` : null,
+    body.unitPriceB !== undefined ? `${fmt(body.unitPriceB)} per kWh for the second source (PO 2)` : null,
+  ].filter(Boolean);
+  await notify({
+    recipientType: 'landlord', recipientId: l.id, kind: 'tariff',
+    title: 'Your prices were updated',
+    body: `smeter support set your price to ${parts.join(' and ')}.`,
+    steps: ['Your tenants’ next purchases use the new price.', 'You can change it any time from your pricing settings.'],
+    action: 'home',
+  });
+  res.json({ landlord: { ...landlordDto(updated), createdAt: updated.created_at } });
 });
 
 staffRoutes.get('/landlords/:id', async (req, res) => {

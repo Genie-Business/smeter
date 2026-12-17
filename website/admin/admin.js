@@ -379,9 +379,17 @@ async function ownerDetail(main, id) {
     </div>
     <div class="grid g2" style="margin-top:14px">
       <div class="card"><h2>Pricing</h2><dl class="kv">
-        <dt>Price per kWh</dt><dd>${l.unitPrice ? naira(l.unitPrice) : 'Not set'}</dd>
+        <dt>Main supply (PO 1)</dt><dd>${l.unitPrice ? `${naira(l.unitPrice)} per kWh` : 'Not set'}</dd>
+        <dt>Second source (PO 2)</dt><dd>${l.unitPriceB ? `${naira(l.unitPriceB)} per kWh` : 'Not set'}</dd>
         <dt>Service fee paid by</dt><dd>${humanize(l.feeBearer)}</dd>
-        <dt>Property address</dt><dd>${l.address || '-'}</dd></dl></div>
+        <dt>Property address</dt><dd>${l.address || '-'}</dd></dl>
+        ${me.role === 'owner' && !l.deletedAt ? html`<div id="price-err" style="margin-top:12px"></div>
+        <form id="price" novalidate class="grid g2" style="align-items:end;margin-top:4px">
+          <div class="field" style="margin:0"><label for="price-a">PO 1 price per kWh (₦)</label><input class="input mono" id="price-a" inputmode="decimal" value="${l.unitPrice || ''}"></div>
+          <div class="field" style="margin:0"><label for="price-b">PO 2 price per kWh (₦)</label><input class="input mono" id="price-b" inputmode="decimal" value="${l.unitPriceB || ''}" placeholder="Only for meters with two sources"></div>
+          <div style="grid-column:1/-1;display:flex;gap:10px;align-items:center"><button class="btn primary" type="submit">Save prices</button>
+          <span class="muted">The owner and their tenants are told. Tenants’ next purchases use the new price.</span></div>
+        </form>` : ''}</div>
       <div class="card"><h2>Payout account</h2>${l.bank ? html`<dl class="kv">
         <dt>Bank</dt><dd>${l.bank.bankName}</dd><dt>Account</dt><dd class="mono">${l.bank.accountNumber}</dd>
         <dt>Name</dt><dd>${l.bank.accountName}</dd><dt>Paid out</dt><dd>${PAYOUT_LABEL[l.payoutSchedule] || 'Daily'}</dd><dt>Status</dt><dd>${l.bank.settlementActive ? html`<span class="pill ok">Automatic payouts</span>` : html`<span class="pill warn">Unverified</span>`}</dd></dl>` : html`<p class="muted">No payout account yet.</p>`}</div>
@@ -396,14 +404,63 @@ async function ownerDetail(main, id) {
     </table></div>
     <h2 style="margin:22px 0 10px;font-size:17px">Meters</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>Meter</th><th>Tenant</th><th>Address</th><th>Mode</th><th>Status</th><th class="r">Debt</th></tr></thead>
+      <thead><tr><th>Meter</th><th>Tenant</th><th>Address</th><th>Mode</th><th>Status</th><th>Power sources</th><th class="r">Debt</th></tr></thead>
       <tbody>${r.meters.length ? r.meters.map((m) => html`<tr class="link" data-href="#/meters/${m.meterId}">
         <td class="mono">${m.meterId}</td><td>${tenantCell(m)}</td>
-        <td>${m.address}${m.apartment ? `, Apt ${m.apartment}` : ''}</td><td>${modePill(m.deliveryMode)}</td><td>${statusPill(m.status)}</td><td class="r num">${m.debt ? naira(m.debt) : '-'}</td></tr>`) : html`<tr><td colspan="6" class="empty">No meters yet.</td></tr>`}</tbody>
+        <td>${m.address}${m.apartment ? `, Apt ${m.apartment}` : ''}</td><td>${modePill(m.deliveryMode)}</td><td>${statusPill(m.status)}</td>
+        <td>${m.dualSource
+          ? html`<span class="pill brand">${m.sources[0].label} + ${m.sources[1].label}</span><div class="muted">${m.sources[1].label} ${m.sources[1].prepaid ? 'sold prepaid' : 'metered only'}</div>`
+          : html`<span class="pill">One source</span>`}
+          ${me.role === 'owner' && m.kind !== 'common' ? html`<div style="margin-top:6px"><button class="btn" type="button" data-dual="${m.meterId}" data-on="${m.dualSource ? '0' : '1'}">${m.dualSource ? 'Remove PO 2' : 'Add PO 2'}</button></div>` : ''}</td>
+        <td class="r num">${m.debt ? naira(m.debt) : '-'}</td></tr>`) : html`<tr><td colspan="7" class="empty">No meters yet.</td></tr>`}</tbody>
     </table></div>
     <h2 style="margin:22px 0 10px;font-size:17px">Recent purchases</h2>
     <div class="table-wrap"><table><thead>${purchaseHead()}</thead><tbody>${purchaseRows(r.purchases)}</tbody></table></div>`);
   wireRows(main);
+  const priceForm = main.querySelector('#price');
+  if (priceForm) {
+    priceForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = main.querySelector('#price-err');
+      const read = (id) => String(main.querySelector(id).value).trim().replace(/[₦,\s]/g, '');
+      const a = read('#price-a');
+      const b = read('#price-b');
+      const body = {};
+      if (a && Number(a) !== l.unitPrice) body.unitPrice = Number(a);
+      if (b && Number(b) !== l.unitPriceB) body.unitPriceB = Number(b);
+      if ([body.unitPrice, body.unitPriceB].some((v) => v !== undefined && !(v > 0))) return render(err, html`<div class="err-box">Enter prices as numbers, e.g. 230</div>`);
+      if (!Object.keys(body).length) return render(err, html`<div class="err-box">Change a price first.</div>`);
+      const btn = priceForm.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        await api(`/landlords/${id}/tariff`, { method: 'PUT', body });
+        toast('Prices saved');
+        await ownerDetail(main, id);
+      } catch (ex) {
+        render(err, html`<div class="err-box">${ex.message}</div>`);
+        btn.disabled = false;
+      }
+    };
+  }
+  main.querySelectorAll('[data-dual]').forEach((btn) => {
+    btn.onkeydown = (e) => e.stopPropagation();
+    btn.onclick = async (e) => {
+      e.stopPropagation(); // the row itself opens the meter
+      const on = btn.dataset.on === '1';
+      if (!confirm(on
+        ? `Add a second power source (PO 2) to meter ${btn.dataset.dual}? The meter's accessory must be fitted. PO 2 starts as metered only; open the meter to sell it prepaid.`
+        : `Remove the second power source (PO 2) from meter ${btn.dataset.dual}?`)) return;
+      btn.disabled = true;
+      try {
+        await api(`/meters/${encodeURIComponent(btn.dataset.dual)}`, { method: 'PATCH', body: { dualSource: on } });
+        toast(on ? 'PO 2 added' : 'PO 2 removed');
+        await ownerDetail(main, id);
+      } catch (ex) {
+        toast(ex.message, true);
+        btn.disabled = false;
+      }
+    };
+  });
 }
 
 // Facility managers

@@ -10,7 +10,6 @@ import { geni } from '../geni/index.js';
 import { payments } from '../providers/payments.js';
 import { codeEmail, inviteEmail, maskEmail, sendEmail } from '../providers/email.js';
 import { listNotifications, markAllRead, notify, unreadCount } from '../services/notifications.js';
-import { getTariffSettings } from '../services/settings.js';
 import { billedUntilAfterChange, SERVICE_PAYERS } from '../services/service-charge.js';
 import { refreshMeter, syncDeliveries, syncRelay, syncSupply } from '../services/meter-sync.js';
 import { liveReading } from '../services/usage.js';
@@ -20,6 +19,7 @@ import { koboToNaira, nairaToKobo, pageParams, parse } from '../util/http.js';
 import { normalizePhone } from '../util/phone.js';
 import { applyDualSource, checkPrepaidB, dualSourceFields } from '../services/dual-source.js';
 import { syncTariff, syncTariffB } from '../services/head-end-tariffs.js';
+import { ownerPricesSchema, setOwnerPrices } from '../services/owner-prices.js';
 import { landlordDto, meterDto, ownerSetup } from './dto.js';
 import { ownerFacilityRoutes } from './owner-facility.js';
 import { propertyRoutes } from './properties.js';
@@ -106,63 +106,7 @@ landlordRoutes.get('/dashboard', async (req, res) => {
 // ---- Tariff & fees (SM-FIN-001, SM-PAY-004) --------------------------------
 
 landlordRoutes.put('/tariff', async (req, res) => {
-  const body = parse(
-    z.object({
-      unitPrice: z.coerce.number().positive('Enter a price per kWh').optional(),
-      // Price of the second source on dual-source meters (e.g. a generator).
-      unitPriceB: z.coerce.number().positive('Enter a price per kWh').optional(),
-    }).refine((b) => b.unitPrice !== undefined || b.unitPriceB !== undefined, { message: 'Enter a price per kWh' }),
-    req.body,
-  );
-  const limits = await getTariffSettings();
-  const { unitPrice, unitPriceB } = body;
-  if (unitPrice !== undefined) {
-    if (unitPrice > limits.maxUnitPriceNaira) {
-      throw badRequest(`The regulated maximum is ₦${limits.maxUnitPriceNaira} per kWh`);
-    }
-    if (unitPrice < limits.baseUnitCostNaira) {
-      throw badRequest(`Price can't be below the utility cost of ₦${limits.baseUnitCostNaira} per kWh`);
-    }
-  }
-  // The utility's regulated floor applies to source A only; source B is the owner's own supply.
-  if (unitPriceB !== undefined && unitPriceB > limits.maxUnitPriceNaira) {
-    throw badRequest(`The maximum is ₦${limits.maxUnitPriceNaira} per kWh`);
-  }
-  const previous = req.landlord;
-  await db().run(
-    'UPDATE landlords SET unit_price_kobo = ?, unit_price_b_kobo = ? WHERE id = ?',
-    unitPrice === undefined ? previous.unit_price_kobo : nairaToKobo(unitPrice),
-    unitPriceB === undefined ? previous.unit_price_b_kobo : nairaToKobo(unitPriceB),
-    req.landlord.id,
-  );
-  const landlord = await reload(req.landlord.id);
-  try {
-    if (unitPrice !== undefined) await syncTariff(landlord);
-    if (landlord.tariff_id_b) await syncTariffB(landlord);
-  } catch (err) {
-    await db().run(
-      'UPDATE landlords SET unit_price_kobo = ?, unit_price_b_kobo = ? WHERE id = ?',
-      previous.unit_price_kobo, previous.unit_price_b_kobo, req.landlord.id,
-    );
-    throw asUpstream(err);
-  }
-  const tenants = await db().all("SELECT meter_id, dual_source, source_b_label FROM meters WHERE landlord_id = ? AND status = 'active'", landlord.id);
-  for (const t of tenants) {
-    if (unitPrice !== undefined) {
-      await notify({
-        recipientType: 'tenant', recipientId: t.meter_id, kind: 'tariff',
-        title: 'Unit price updated',
-        body: `Power now costs ₦${unitPrice.toFixed(2)} per kWh on your meter.`,
-      });
-    }
-    if (unitPriceB !== undefined && t.dual_source) {
-      await notify({
-        recipientType: 'tenant', recipientId: t.meter_id, kind: 'tariff',
-        title: 'Unit price updated',
-        body: `${t.source_b_label || 'Source B'} power now costs ₦${unitPriceB.toFixed(2)} per kWh on your meter.`,
-      });
-    }
-  }
+  const landlord = await setOwnerPrices(req.landlord, parse(ownerPricesSchema, req.body));
   res.json({ landlord: landlordDto(landlord) });
 });
 
