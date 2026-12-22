@@ -150,17 +150,57 @@ export const balanceColumn = (values) => pickColumn(values, [/balance/i, /credit
  * between two samples is their average power times the gap; gaps longer than
  * maxGapMs (meter offline, missing rows) add nothing.
  */
-export function energyFromPower(samples, { maxGapMs = 3 * 60 * 60 * 1000 } = {}) {
+export function energyFromPower(samples, { maxGapMs = 3 * 60 * 60 * 1000, switches = null, initial = 'a' } = {}) {
   const sorted = samples
     .filter((s) => Number.isFinite(s.kw) && !Number.isNaN(s.at.getTime()))
     .sort((a, b) => a.at - b.at);
+  // Dual-source meters: each interval's energy is shared between the sources by
+  // the time the meter spent on each (from its switch events).
+  const shareOnB = switches ? sourceShare(switches, initial) : null;
   let kwh = 0;
+  let kwhB = 0;
   return sorted.map((s, i) => {
     const prev = sorted[i - 1];
     const gap = prev ? s.at - prev.at : 0;
-    if (prev && gap > 0 && gap <= maxGapMs) kwh += ((Math.max(0, prev.kw) + Math.max(0, s.kw)) / 2) * (gap / 3600000);
-    return { at: s.at, kwh };
+    if (prev && gap > 0 && gap <= maxGapMs) {
+      const e = ((Math.max(0, prev.kw) + Math.max(0, s.kw)) / 2) * (gap / 3600000);
+      const fB = shareOnB ? shareOnB(prev.at.getTime(), s.at.getTime()) : 0;
+      kwh += e * (1 - fB);
+      kwhB += e * fB;
+    }
+    return switches ? { at: s.at, kwh, kwhB } : { at: s.at, kwh };
   });
+}
+
+/**
+ * For switch events [{ at, source: 'a'|'b' }], a function giving the share of
+ * the time between t0 and t1 (ms) the meter spent on source B. Before the first
+ * switch the meter is on `initial`.
+ */
+export function sourceShare(switches, initial = 'a') {
+  const sw = switches
+    .map((s) => ({ t: new Date(s.at).getTime(), source: s.source }))
+    .filter((s) => Number.isFinite(s.t) && (s.source === 'a' || s.source === 'b'))
+    .sort((x, y) => x.t - y.t);
+  return (t0, t1) => {
+    if (!(t1 > t0)) return 0;
+    let source = initial;
+    for (const s of sw) {
+      if (s.t > t0) break;
+      source = s.source;
+    }
+    let onB = 0;
+    let from = t0;
+    for (const s of sw) {
+      if (s.t <= t0) continue;
+      if (s.t >= t1) break;
+      if (source === 'b') onB += s.t - from;
+      from = s.t;
+      source = s.source;
+    }
+    if (source === 'b') onB += t1 - from;
+    return onB / (t1 - t0);
+  };
 }
 
 /**

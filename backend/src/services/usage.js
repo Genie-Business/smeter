@@ -5,7 +5,7 @@ import { db } from '../db.js';
 import { geni } from '../geni/index.js';
 import { bucketConsumption, energyColumn, energyColumns, energyFromPower, liveFigures, parseCurveRow, statusFlags } from '../geni/parse.js';
 import { koboToNaira } from '../util/http.js';
-import { activePower } from './meter-events.js';
+import { activePower, sourceOfEvent } from './meter-events.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -111,11 +111,39 @@ async function readings(meter, from, to) {
  */
 async function powerReadings(meter, from, to) {
   const rows = await geni().instantaneous({ meterId: meter.meter_id, isThreePhase: meter.is_three_phase, from, to, maxPages: 10 });
+  const switches = meter.dual_source ? await sourceSwitches(meter, from, to) : null;
   const rs = energyFromPower(rows.map(parseCurveRow)
     .filter((r) => r.at >= from)
-    .map((r) => ({ at: r.at, kw: liveFigures(r.values, { powerUnit: config.geni.powerUnit }).kw })));
+    .map((r) => ({ at: r.at, kw: liveFigures(r.values, { powerUnit: config.geni.powerUnit }).kw })), { switches, initial: sourceBefore(meter, switches) });
   rs.fromPower = true;
   return rs;
+}
+
+const SWITCH_LOOKBACK_MS = 14 * DAY; // to know which source the meter was on when the window opens
+const switchCache = new Map();
+
+/** A dual-source meter's PO 1 / PO 2 switches ({ at, source }) from its event log, cached briefly. */
+async function sourceSwitches(meter, from, to) {
+  const key = `${meter.meter_id}:${from.getTime()}:${Math.floor(to.getTime() / 60000)}`;
+  const hit = switchCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.value;
+  const events = await geni().events({ meterId: meter.meter_id, from: new Date(from.getTime() - SWITCH_LOOKBACK_MS), to, maxPages: 10 })
+    .catch(() => []);
+  const value = events.map((e) => ({ at: e.at, source: sourceOfEvent(e) })).filter((e) => e.source);
+  if (switchCache.size > 500) switchCache.clear();
+  switchCache.set(key, { value, expires: Date.now() + 60_000 });
+  return value;
+}
+
+/**
+ * Which source the meter was on before its first known switch: the other one
+ * if it switched, else (no switches in the lookback) the source it is on now.
+ */
+function sourceBefore(meter, switches) {
+  if (!switches) return 'a';
+  const first = [...switches].sort((x, y) => new Date(x.at) - new Date(y.at))[0];
+  if (first) return first.source === 'b' ? 'a' : 'b';
+  return meter.power_source === 'b' ? 'b' : 'a';
 }
 
 /** How to bucket a set of readings. */

@@ -390,15 +390,21 @@ export class GeniClient {
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  async events({ meterId, from, to }) {
-    const result = await this.raw('/API/EventNotification/Read', this.base({
-      meterId,
-      lang: 'en',
-      currentDateRange: [fmtDate(from), fmtDate(to)],
-      pageNumber: 1,
-      pageSize: 50,
-    }));
-    return (result?.data ?? []).map((e) => ({
+  async events({ meterId, from, to, maxPages = 1 }) {
+    const data = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const result = await this.raw('/API/EventNotification/Read', this.base({
+        meterId,
+        lang: 'en',
+        currentDateRange: [fmtDate(from), fmtDate(to)],
+        pageNumber: page,
+        pageSize: 50,
+      }));
+      const rows = result?.data ?? [];
+      data.push(...rows);
+      if (rows.length < 50) break;
+    }
+    return data.map((e) => ({
       at: headEndTime(e.currentDate ?? e.createDate).toISOString(),
       code: e.eventCode,
       content: e.eventContent,

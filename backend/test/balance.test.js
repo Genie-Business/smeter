@@ -112,3 +112,48 @@ test('units left counts forward from the figure read off the meter display', asy
     await api.close();
   }
 });
+
+// ---- Dual-source meters: power-based usage split between PO 1 and PO 2 ----
+import { sourceShare } from '../src/geni/parse.js';
+
+test('time on PO 2 between two readings comes from the switch events', () => {
+  const t0 = Date.parse('2026-12-22T19:00:00Z');
+  const share = sourceShare([
+    { at: '2026-12-22T19:15:00Z', source: 'b' }, // to PO 2
+    { at: '2026-12-22T20:30:00Z', source: 'a' }, // back to PO 1
+  ]);
+  assert.equal(share(t0, t0 + H), 0.75);
+  assert.equal(share(t0 + H, t0 + 2 * H), 0.5);
+  assert.equal(share(t0 + 2 * H, t0 + 3 * H), 0);
+  assert.equal(sourceShare([{ at: '2026-12-20T00:00:00Z', source: 'b' }])(t0, t0 + H), 1, 'still on PO 2 from an earlier switch');
+});
+
+test('energy from power is shared between the sources', () => {
+  const t0 = Date.parse('2026-12-22T19:00:00Z');
+  const rs = energyFromPower([
+    { at: at(t0), kw: 1 },
+    { at: at(t0 + H), kw: 1 },
+    { at: at(t0 + 2 * H), kw: 1 },
+  ], { switches: [{ at: new Date(t0 + 1.5 * H).toISOString(), source: 'b' }] });
+  assert.deepEqual(rs.map((r) => [r.kwh, r.kwhB]), [[0, 0], [1, 0], [1.5, 0.5]]);
+});
+
+test('a dual-source meter on power readings reports PO 2 usage', async () => {
+  const api = await startServer();
+  try {
+    const switchedAt = new Date(Math.floor(Date.now() / H) * H - 5 * H).toISOString();
+    setGeni({
+      ...powerOnlyHeadEnd(),
+      async events() { return [{ at: switchedAt, code: 23, content: 'Reserved' }]; }, // to PO 2
+    });
+    const m = { ...meter('M9'), dual_source: true, created_at: new Date(Date.now() - 10 * H).toISOString() };
+    const r = await usageReport(m, 20000, 'week', new Date(), { unitPriceBKobo: 30000 });
+    const [a, b] = r.sources;
+    assert.ok(b.totalKwh > 2, `PO 2 used ${b.totalKwh}`);
+    assert.ok(a.totalKwh > 0 && a.totalKwh < r.totalKwh, `PO 1 used ${a.totalKwh}`);
+    assert.equal(Math.round((a.totalKwh + b.totalKwh) * 10), Math.round(r.totalKwh * 10));
+  } finally {
+    setGeni(null);
+    await api.close();
+  }
+});
