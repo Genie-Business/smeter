@@ -383,6 +383,7 @@ class Landlord {
       unitPriceB = _d(j['unitPriceB']) ?? 0,
       feeBearer = j['feeBearer'] as String? ?? 'tenant',
       maxUnitPrice = _d((j['tariffLimits'] as Map?)?['max']) ?? 0,
+      maxUnitPriceB = _d((j['tariffLimits'] as Map?)?['maxB']) ?? _d((j['tariffLimits'] as Map?)?['max']) ?? 0,
       baseCost = _d((j['tariffLimits'] as Map?)?['baseCost']) ?? 0,
       gprsFeeSinglePhase = _d((j['tariffLimits'] as Map?)?['gprsFeeSinglePhase']) ?? 0,
       gprsFeeThreePhase = _d((j['tariffLimits'] as Map?)?['gprsFeeThreePhase']) ?? 0,
@@ -405,6 +406,9 @@ class Landlord {
   final double unitPriceB;
   final String feeBearer;
   final double maxUnitPrice;
+
+  /// Highest price allowed on the second power source (PO 2).
+  final double maxUnitPriceB;
   final double baseCost;
 
   /// Monthly GPRS service charge per automatic-delivery meter.

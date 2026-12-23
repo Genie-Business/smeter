@@ -440,11 +440,13 @@ class _SetUnitPriceScreenState extends ConsumerState<SetUnitPriceScreen> {
     final markup = me != null && price != null ? price - me.baseCost : null;
     final tooHigh = me != null && price != null && price > me.maxUnitPrice;
     final tooLow = me != null && price != null && price < me.baseCost;
+    final priceB = double.tryParse(_priceB.text);
+    final tooHighB = me != null && priceB != null && me.maxUnitPriceB > 0 && priceB > me.maxUnitPriceB;
     return Scaffold(
       appBar: AppBar(title: const Text('Price per unit')),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
-        child: BusyButton(label: 'Set price', onPressed: tooHigh || tooLow ? null : _save),
+        child: BusyButton(label: 'Set price', onPressed: tooHigh || tooLow || tooHighB ? null : _save),
       ),
       body: ListView(padding: const EdgeInsets.all(Space.lg), children: [
         const ScreenIntro(Art.bolt, 'What your tenants pay for each kWh. Changes apply from their next purchase.', margin: EdgeInsets.only(bottom: Space.xxl)),
@@ -492,7 +494,9 @@ class _SetUnitPriceScreenState extends ConsumerState<SetUnitPriceScreen> {
         Text('Second power source (optional)', style: SmeterText.title3()),
         const SizedBox(height: Space.xs),
         Text(
-          'For meters with our two-source accessory (e.g. a generator). Tenants pay this per kWh on that source. The utility minimum doesn’t apply.',
+          me != null && me.maxUnitPriceB > 0
+              ? 'For meters with our two-source accessory (e.g. a generator). Tenants pay this per kWh on that source, up to ${naira(me.maxUnitPriceB)}. The utility minimum doesn’t apply.'
+              : 'For meters with our two-source accessory (e.g. a generator). Tenants pay this per kWh on that source. The utility minimum doesn’t apply.',
           style: SmeterText.small(),
         ),
         const SizedBox(height: Space.sm),
@@ -500,8 +504,15 @@ class _SetUnitPriceScreenState extends ConsumerState<SetUnitPriceScreen> {
           controller: _priceB,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(labelText: 'Price per kWh', prefixText: '₦ '),
         ),
+        if (tooHighB)
+          InfoBanner(
+            icon: Icons.gavel_rounded,
+            tone: Tone.danger,
+            text: 'That’s above the second-source maximum of ${naira(me.maxUnitPriceB)} per kWh.',
+          ),
         if (tooHigh)
           InfoBanner(
             icon: Icons.gavel_rounded,
