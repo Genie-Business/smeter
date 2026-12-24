@@ -112,3 +112,24 @@ test('other head-end errors still fail the query', async () => {
   const c = stub(() => ({ code: 5, reason: 'denied' }));
   await assert.rejects(c.loadProfile({ meterId: '473', from: new Date(0), to: new Date(864e5) }), /denied/);
 });
+
+test('a head-end that reads query times 7 hours late still returns the whole range', async () => {
+  const SKEW = 7 * 3600e3;
+  const wat = (t) => new Date(t + 3600e3).toISOString().slice(0, 19).replace('T', ' '); // stored as WAT wall time
+  const hours = Array.from({ length: 48 }, (_, i) => Date.parse('2026-12-23T00:00:00Z') + i * 3600e3);
+  const switchAt = Date.parse('2026-12-22T22:30:22Z');
+  const c = stub((path, body) => {
+    const [from, to] = (body.createDateRange ?? body.currentDateRange).map((d) => Date.parse(d) + SKEW);
+    if (path.includes('EventNotification')) {
+      const data = [switchAt].filter((t) => t >= from && t <= to).map((t) => ({ currentDate: wat(t), eventCode: 22, eventContent: 'Reserved' }));
+      return { code: 0, result: { total: data.length, data } };
+    }
+    const data = hours.filter((t) => t >= from && t <= to).map((t) => ({ currentDate: wat(t), headline: 'Phase-A Active Power', data: '100' }));
+    return { code: 0, result: { total: data.length, data } };
+  });
+  const from = new Date('2026-12-24T00:00:00Z');
+  const rows = await c.instantaneous({ meterId: '473', isThreePhase: 1, from, to: new Date('2026-12-24T23:00:00Z') });
+  assert.equal(rows.length, 24, 'midnight to 23:00, none skipped, none extra');
+  const ev = await c.events({ meterId: '473', from: new Date('2026-12-22T19:21:59Z'), to: new Date('2026-12-24T12:00:00Z') });
+  assert.deepEqual(ev.map((e) => e.at), ['2026-12-22T22:30:22.000Z']);
+});

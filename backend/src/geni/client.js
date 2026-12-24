@@ -24,6 +24,20 @@ function jwtExpiry(token) {
 
 const fmtDate = (d) => new Date(d).toISOString();
 
+// The head-end reads the times in a date range about 7 hours off from the times
+// it stores readings and events at, so a query skips the first hours of its
+// range. Ask for a day either side and keep what really falls in the range.
+const RANGE_PAD_MS = 24 * 60 * 60 * 1000;
+const padded = (from, to) => [fmtDate(new Date(from).getTime() - RANGE_PAD_MS), fmtDate(new Date(to).getTime() + RANGE_PAD_MS)];
+const within = (from, to) => {
+  const lo = new Date(from).getTime();
+  const hi = new Date(to).getTime();
+  return (value) => {
+    const t = headEndTime(value).getTime();
+    return Number.isFinite(t) && t >= lo && t <= hi;
+  };
+};
+
 // Remote-task status as the head-end console shows it: 0 standing by, 1 success, 2 failure.
 const TASK_STATUS = { 0: 'pending', 1: 'success', 2: 'failed' };
 // Smallest range skipped when the head-end can't read a stored reading.
@@ -311,7 +325,16 @@ export class GeniClient {
     return { online, lastSeen: seen && !Number.isNaN(seen.getTime()) ? seen.toISOString() : null };
   }
 
-  async curve(path, args, budget = { splits: MAX_SPLITS }) {
+  /** Curve rows within [from, to]: asks the head-end for a padded range, then keeps the real ones. */
+  async curve(path, args) {
+    const lo = new Date(new Date(args.from).getTime() - RANGE_PAD_MS);
+    const hi = new Date(new Date(args.to).getTime() + RANGE_PAD_MS);
+    const rows = await this.curveRange(path, { ...args, from: lo, to: hi });
+    const inRange = within(args.from, args.to);
+    return rows.filter((r) => inRange(r.currentDate ?? r.createDate));
+  }
+
+  async curveRange(path, args, budget = { splits: MAX_SPLITS }) {
     const { from, to } = args;
     try {
       return await this.curvePages(path, args);
@@ -328,8 +351,8 @@ export class GeniClient {
       }
       budget.splits -= 1;
       const mid = new Date(new Date(from).getTime() + Math.floor(span / 2));
-      const first = await this.curve(path, { ...args, to: mid }, budget);
-      const second = await this.curve(path, { ...args, from: mid }, budget);
+      const first = await this.curveRange(path, { ...args, to: mid }, budget);
+      const second = await this.curveRange(path, { ...args, from: mid }, budget);
       return [...first, ...second];
     }
   }
@@ -390,13 +413,13 @@ export class GeniClient {
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  async events({ meterId, from, to, maxPages = 1 }) {
+  async events({ meterId, from, to, maxPages = 4 }) {
     const data = [];
     for (let page = 1; page <= maxPages; page++) {
       const result = await this.raw('/API/EventNotification/Read', this.base({
         meterId,
         lang: 'en',
-        currentDateRange: [fmtDate(from), fmtDate(to)],
+        currentDateRange: padded(from, to),
         pageNumber: page,
         pageSize: 50,
       }));
@@ -404,7 +427,8 @@ export class GeniClient {
       data.push(...rows);
       if (rows.length < 50) break;
     }
-    return data.map((e) => ({
+    const inRange = within(from, to);
+    return data.filter((e) => inRange(e.currentDate ?? e.createDate)).map((e) => ({
       at: headEndTime(e.currentDate ?? e.createDate).toISOString(),
       code: e.eventCode,
       content: e.eventContent,

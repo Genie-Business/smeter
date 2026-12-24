@@ -227,7 +227,10 @@ async function syncPowerSource(meter) {
     latest.source, at, meter.id, at,
   );
   if (r.changes !== 1) return db().get('SELECT * FROM meters WHERE id = ?', meter.id);
-  if (latest.source !== (meter.power_source ?? 'a')) {
+  // A switch found late (e.g. the head-end only listed it now) updates the
+  // display but isn't announced as news.
+  const recent = Date.now() - latest.ts < 3 * 60 * 60 * 1000;
+  if (recent && latest.source !== (meter.power_source ?? 'a')) {
     const d = describeMeterEvent(latest, meter);
     await notify({ recipientType: 'tenant', recipientId: meter.meter_id, kind: 'power', ...d });
     await notify({
