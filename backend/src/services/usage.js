@@ -149,6 +149,25 @@ function sourceBefore(meter, switches) {
 /** How to bucket a set of readings. */
 const modeOf = (rs) => (rs.fromPower ? 'cumulative' : config.geni.energyMode);
 
+/** West Africa Time calendar day (YYYY-MM-DD) of a moment. */
+export const watDay = (t) => local(t).toISOString().slice(0, 10);
+
+/**
+ * Metered energy per WAT calendar day between `from` and `to`:
+ * Map(day -> { a, b }) in kWh (b is 0 on single-source meters).
+ */
+export async function usageByDay(meter, from, to) {
+  const rs = from < to ? await readings(meter, new Date(from.getTime() - 2 * 60 * 60 * 1000), to) : [];
+  const mode = modeOf(rs);
+  const inRange = (t) => (t >= from && t <= to ? watDay(t) : undefined);
+  const a = bucketConsumption(rs, inRange, mode);
+  const b = meter.dual_source ? bucketConsumption(sourceB(rs), inRange, mode) : new Map();
+  const days = new Map();
+  for (const [day, kwh] of a) days.set(day, { a: kwh, b: 0 });
+  for (const [day, kwh] of b) days.set(day, { a: days.get(day)?.a ?? 0, b: kwh });
+  return { days, readings: rs.length, fromPower: Boolean(rs.fromPower) };
+}
+
 /** Readings of source B as plain { at, kwh } rows, for bucketConsumption. */
 const sourceB = (rs) => rs.map((r) => ({ at: r.at, kwh: r.kwhB }));
 

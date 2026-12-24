@@ -653,3 +653,56 @@ class Checkout {
   /// Null for a service-charge payment.
   final Quote? quote;
 }
+
+/// One day of a meter's power history.
+class HistoryDay {
+  HistoryDay.fromJson(Map<String, dynamic> j)
+    : date = DateTime.parse(j['date'] as String),
+      kwh = _d(j['kwh']) ?? 0,
+      kwhB = _d(j['kwhB']) ?? 0,
+      totalKwh = _d(j['totalKwh']) ?? 0,
+      cost = _d(j['cost']) ?? 0,
+      unitsBought = _d(j['unitsBought']) ?? 0,
+      unitsBoughtB = _d(j['unitsBoughtB']) ?? 0,
+      amountPaid = _d(j['amountPaid']) ?? 0,
+      purchases = (j['purchases'] as num?)?.toInt() ?? 0;
+
+  /// The calendar day (West Africa Time), at midnight.
+  final DateTime date;
+  final double kwh; // first source (PO 1)
+  final double kwhB; // second source (PO 2)
+  final double totalKwh;
+  final double cost;
+  final double unitsBought;
+  final double unitsBoughtB;
+  final double amountPaid;
+  final int purchases;
+}
+
+/// Day-by-day history for a date range (History screen).
+class UsageHistory {
+  UsageHistory.fromJson(Map<String, dynamic> j)
+    : from = DateTime.parse(j['from'] as String),
+      to = DateTime.parse(j['to'] as String),
+      isDual = j['dualSource'] as bool? ?? false,
+      metered = j['metered'] as bool? ?? true,
+      labelA = ((j['labels'] as Map?)?['a'] as String?) ?? 'PO 1',
+      labelB = ((j['labels'] as Map?)?['b'] as String?) ?? 'PO 2',
+      note = j['note'] as String?,
+      days = [for (final d in (j['days'] as List? ?? const [])) HistoryDay.fromJson(Map<String, dynamic>.from(d as Map))],
+      totals = HistoryDay.fromJson({'date': j['to'] ?? '2000-01-01', ...Map<String, dynamic>.from((j['totals'] as Map?) ?? const {})}),
+      avgDailyKwh = _d((j['totals'] as Map?)?['avgDailyKwh']) ?? 0;
+
+  final DateTime from;
+  final DateTime to;
+  final bool isDual;
+  final bool metered;
+  final String labelA;
+  final String labelB;
+  final String? note;
+
+  /// Newest first.
+  final List<HistoryDay> days;
+  final HistoryDay totals;
+  final double avgDailyKwh;
+}

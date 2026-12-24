@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/format.dart';
@@ -67,11 +68,19 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
           PageTitle(
             manual ? 'Units bought' : 'Usage',
             subtitle: manual ? 'Based on your token purchases' : 'Energy your meter has recorded',
-            trailing: IconButton.filledTonal(
-              onPressed: _pickDate,
-              tooltip: 'Pick a date',
-              icon: const Icon(Icons.calendar_month_rounded),
-            ),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton.filledTonal(
+                onPressed: () => context.push('/tenant/history'),
+                tooltip: 'History and export',
+                icon: const Icon(Icons.history_rounded),
+              ),
+              const SizedBox(width: Space.sm),
+              IconButton.filledTonal(
+                onPressed: _pickDate,
+                tooltip: 'Pick a date',
+                icon: const Icon(Icons.calendar_month_rounded),
+              ),
+            ]),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -108,6 +117,22 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                     ]),
                   ),
                   _ChartCard(report: r),
+                  const SizedBox(height: Space.md),
+                  AppCard(
+                    onTap: () => context.push('/tenant/history'),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+                    child: Row(children: [
+                      const Icon(Icons.history_rounded, color: SmeterColors.primary),
+                      const SizedBox(width: Space.md),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Power history', style: SmeterText.bodyStrong()),
+                          Text('Go back day by day, filter by dates, export to Excel', style: SmeterText.small()),
+                        ]),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: SmeterColors.muted),
+                    ]),
+                  ),
                   if (r.isDual) ...[
                     const SizedBox(height: Space.md),
                     Padding(

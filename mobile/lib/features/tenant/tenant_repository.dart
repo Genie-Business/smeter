@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -57,6 +59,15 @@ class TenantRepository {
   Future<UsageReport> usage(String period, DateTime date) async =>
       UsageReport.fromJson(await _api.get('/v1/tenant/usage', query: {'period': period, 'date': _ymd(date)}));
 
+  Future<UsageHistory> history(DateTime from, DateTime to) async =>
+      UsageHistory.fromJson(await _api.get('/v1/tenant/usage/history', query: {'from': _ymd(from), 'to': _ymd(to)}));
+
+  /// The history as an Excel file: bytes and a file name.
+  Future<({Uint8List bytes, String fileName})> exportHistory(DateTime from, DateTime to) async {
+    final r = await _api.getBytes('/v1/tenant/usage/history.xlsx', query: {'from': _ymd(from), 'to': _ymd(to)});
+    return (bytes: r.bytes, fileName: r.fileName ?? 'smeter-history-${_ymd(from)}-to-${_ymd(to)}.xlsx');
+  }
+
   Future<Quote> quote(double amount, {String source = 'a'}) async => Quote.fromJson(
     Map<String, dynamic>.from((await _api.post('/v1/tenant/quote', {'amount': amount, 'source': source}))['quote'] as Map),
   );
@@ -109,6 +120,12 @@ typedef UsageArgs = ({String period, DateTime date});
 
 final usageProvider = FutureProvider.autoDispose.family<UsageReport, UsageArgs>(
   (ref, args) => ref.watch(tenantRepositoryProvider).usage(args.period, args.date),
+);
+
+typedef HistoryArgs = ({DateTime from, DateTime to});
+
+final usageHistoryProvider = FutureProvider.autoDispose.family<UsageHistory, HistoryArgs>(
+  (ref, args) => ref.watch(tenantRepositoryProvider).history(args.from, args.to),
 );
 
 final purchaseProvider = FutureProvider.autoDispose.family<Purchase, String>(

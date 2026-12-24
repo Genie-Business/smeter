@@ -18,6 +18,7 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/tenant/tenant_home_screen.dart';
 import 'features/tenant/tenant_profile_screen.dart';
 import 'features/tenant/tenant_recent_screens.dart';
+import 'features/tenant/history_screen.dart';
 import 'features/tenant/usage_screen.dart';
 import 'shared/art3d.dart';
 import 'shared/widgets.dart';
@@ -167,6 +168,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/tenant/notifications', builder: (_, _) => const NotificationsScreen()),
+      GoRoute(path: '/tenant/history', builder: (_, _) => const HistoryScreen()),
       GoRoute(
         path: '/tenant/purchases/:reference',
         builder: (_, state) => PurchaseDetailScreen(reference: state.pathParameters['reference']!),
