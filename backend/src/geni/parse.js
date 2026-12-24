@@ -154,9 +154,15 @@ export function energyFromPower(samples, { maxGapMs = 3 * 60 * 60 * 1000, switch
   const sorted = samples
     .filter((s) => Number.isFinite(s.kw) && !Number.isNaN(s.at.getTime()))
     .sort((a, b) => a.at - b.at);
-  // Dual-source meters: each interval's energy is shared between the sources by
-  // the time the meter spent on each (from its switch events).
+  // Dual-source meters: only one source supplies at a time, so each interval's
+  // energy goes wholly to the source the meter was on for most of it (from its
+  // switch events); a tie goes to the source it ended on.
   const shareOnB = switches ? sourceShare(switches, initial) : null;
+  const onB = (t0, t1) => {
+    const share = shareOnB(t0, t1);
+    if (share !== 0.5) return share > 0.5 ? 1 : 0;
+    return shareOnB(t1 - 1, t1) > 0.5 ? 1 : 0;
+  };
   let kwh = 0;
   let kwhB = 0;
   return sorted.map((s, i) => {
@@ -164,7 +170,7 @@ export function energyFromPower(samples, { maxGapMs = 3 * 60 * 60 * 1000, switch
     const gap = prev ? s.at - prev.at : 0;
     if (prev && gap > 0 && gap <= maxGapMs) {
       const e = ((Math.max(0, prev.kw) + Math.max(0, s.kw)) / 2) * (gap / 3600000);
-      const fB = shareOnB ? shareOnB(prev.at.getTime(), s.at.getTime()) : 0;
+      const fB = shareOnB ? onB(prev.at.getTime(), s.at.getTime()) : 0;
       kwh += e * (1 - fB);
       kwhB += e * fB;
     }
@@ -222,10 +228,13 @@ export function bucketConsumption(readings, bucketOf, mode = 'cumulative') {
     }
     return totals;
   }
+  // 'cumulative-start': the energy between two readings belongs to the time it
+  // was used from (power-based readings: 20:00 to 21:00 is the 20:00 hour).
+  const fromStart = mode === 'cumulative-start';
   for (let i = 1; i < sorted.length; i++) {
     const delta = sorted[i].kwh - sorted[i - 1].kwh;
     if (delta < 0 || delta > 1000) continue; // register reset / bad read
-    const key = bucketOf(sorted[i].at);
+    const key = bucketOf(fromStart ? sorted[i - 1].at : sorted[i].at);
     if (key !== undefined) add(key, delta);
   }
   return totals;

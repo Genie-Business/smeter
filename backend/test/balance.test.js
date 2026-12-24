@@ -128,14 +128,28 @@ test('time on PO 2 between two readings comes from the switch events', () => {
   assert.equal(sourceShare([{ at: '2026-12-20T00:00:00Z', source: 'b' }])(t0, t0 + H), 1, 'still on PO 2 from an earlier switch');
 });
 
-test('energy from power is shared between the sources', () => {
+test('each hour of power goes to one source only: the one the meter was on most of that hour', () => {
   const t0 = Date.parse('2026-12-22T19:00:00Z');
-  const rs = energyFromPower([
-    { at: at(t0), kw: 1 },
-    { at: at(t0 + H), kw: 1 },
-    { at: at(t0 + 2 * H), kw: 1 },
-  ], { switches: [{ at: new Date(t0 + 1.5 * H).toISOString(), source: 'b' }] });
-  assert.deepEqual(rs.map((r) => [r.kwh, r.kwhB]), [[0, 0], [1, 0], [1.5, 0.5]]);
+  const samples = [0, 1, 2, 3, 4].map((h) => ({ at: at(t0 + h * H), kw: 1 }));
+  const rs = energyFromPower(samples, {
+    switches: [
+      { at: new Date(t0 + 1.35 * H).toISOString(), source: 'b' }, // 20:21: most of 20:00-21:00 on PO 2
+      { at: new Date(t0 + 2.2 * H).toISOString(), source: 'a' }, // 21:12: most of 21:00-22:00 on PO 1
+      { at: new Date(t0 + 3.5 * H).toISOString(), source: 'b' }, // 22:30: a tie goes to where it ended
+    ],
+  });
+  const perHour = rs.slice(1).map((r, i) => [r.kwh - rs[i].kwh, r.kwhB - rs[i].kwhB]);
+  assert.deepEqual(perHour, [[1, 0], [0, 1], [1, 0], [0, 1]]);
+  for (const [a, b] of perHour) assert.ok(a === 0 || b === 0, 'never both in one hour');
+});
+
+test('power-based usage is filed under the hour it was used in', async () => {
+  const { bucketConsumption } = await import('../src/geni/parse.js');
+  const t0 = Date.parse('2026-12-22T19:00:00Z');
+  const rs = [{ at: at(t0), kwh: 0 }, { at: at(t0 + H), kwh: 1 }];
+  const hourOf = (t) => new Date(t.getTime() + H).getUTCHours(); // WAT hour
+  assert.deepEqual([...bucketConsumption(rs, hourOf, 'cumulative-start')], [[20, 1]]);
+  assert.deepEqual([...bucketConsumption(rs, hourOf, 'cumulative')], [[21, 1]], 'register readings keep their old rule');
 });
 
 test('a dual-source meter on power readings reports PO 2 usage', async () => {

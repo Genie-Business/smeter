@@ -157,7 +157,7 @@ function sourceBefore(meter, switches) {
 }
 
 /** How to bucket a set of readings. */
-const modeOf = (rs) => (rs.fromPower ? 'cumulative' : config.geni.energyMode);
+const modeOf = (rs) => (rs.fromPower ? 'cumulative-start' : config.geni.energyMode);
 
 /** West Africa Time calendar day (YYYY-MM-DD) of a moment. */
 export const watDay = (t) => local(t).toISOString().slice(0, 10);
