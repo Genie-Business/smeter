@@ -157,3 +157,17 @@ test('a dual-source meter on power readings reports PO 2 usage', async () => {
     await api.close();
   }
 });
+
+test('the day view only counts that day’s readings, not the day before', async () => {
+  const api = await startServer();
+  try {
+    setGeni(powerOnlyHeadEnd()); // 0.5 kW every hour, for whatever range is asked
+    const now = new Date();
+    const r = await usageReport({ ...meter('M10'), created_at: new Date(Date.now() - 5 * 24 * H).toISOString() }, 10000, 'day', now);
+    const hoursSoFar = (now.getTime() - new Date(`${new Date(now.getTime() + H).toISOString().slice(0, 10)}T00:00:00+01:00`).getTime()) / H;
+    assert.ok(r.totalKwh <= 0.5 * Math.ceil(hoursSoFar) + 0.01, `today ${r.totalKwh} kWh after ${hoursSoFar.toFixed(1)} h`);
+  } finally {
+    setGeni(null);
+    await api.close();
+  }
+});

@@ -17,8 +17,18 @@ const TZ_OFFSET = 60 * 60 * 1000;
 const local = (d) => new Date(d.getTime() + TZ_OFFSET);
 const fromLocal = (y, m, day = 1, h = 0) => new Date(Date.UTC(y, m, day, h) - TZ_OFFSET);
 
-/** Buckets for a period containing `anchor`. Returns {start, end, buckets[], bucketOf}. */
+/**
+ * Buckets for a period containing `anchor`. Returns {start, end, buckets[], bucketOf}.
+ * bucketOf gives undefined for moments outside [start, end), so readings fetched
+ * from before the period (for deltas) or from the previous period never count.
+ */
 export function periodWindow(period, anchor) {
+  const w = periodWindowRaw(period, anchor);
+  const inner = w.bucketOf;
+  return { ...w, bucketOf: (t) => (t >= w.start && t < w.end ? inner(t) : undefined) };
+}
+
+function periodWindowRaw(period, anchor) {
   const a = local(anchor);
   const y = a.getUTCFullYear();
   const m = a.getUTCMonth();
