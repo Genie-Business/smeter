@@ -11,8 +11,9 @@ import '../../core/format.dart';
 import '../../core/models.dart';
 import '../../shared/widgets.dart';
 import '../../theme/smeter_theme.dart';
+import '../landlord/landlord_repository.dart';
 import '../payments/source_picker.dart';
-import 'tenant_repository.dart';
+import '../tenant/tenant_repository.dart';
 
 /// The longest range the server returns in one go.
 const _maxDays = 92;
@@ -22,8 +23,14 @@ enum _Preset { week, month30, thisMonth, lastMonth, quarter, custom }
 enum _Filter { all, bought, sourceB }
 
 /// Day-by-day power history: pick a date range, filter the days, export to Excel.
+/// Tenants see their own meter; owners (`owner: true`) pick one of their meters.
 class HistoryScreen extends ConsumerStatefulWidget {
-  const HistoryScreen({super.key});
+  const HistoryScreen({super.key, this.owner = false, this.initialMeterId});
+
+  final bool owner;
+
+  /// Owners: the meter to show first (e.g. opened from a meter's page).
+  final String? initialMeterId;
 
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
@@ -34,6 +41,56 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   late DateTimeRange _range = _rangeFor(_Preset.month30);
   _Filter _filter = _Filter.all;
   bool _exporting = false;
+  late String? _meterId = widget.initialMeterId;
+
+  @override
+  void didUpdateWidget(HistoryScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.initialMeterId != null && widget.initialMeterId != old.initialMeterId) {
+      setState(() => _meterId = widget.initialMeterId);
+    }
+  }
+
+  /// Owners: the chosen meter, else their first one.
+  String? _ownerMeter(List<Meter>? meters) {
+    if (meters == null || meters.isEmpty) return null;
+    if (_meterId != null && meters.any((m) => m.meterId == _meterId)) return _meterId;
+    return meters.first.meterId;
+  }
+
+  Future<void> _pickMeter(List<Meter> meters, String current) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.sm),
+                child: Text('Pick a meter', style: SmeterText.title3()),
+              ),
+              for (final m in meters)
+                ListTile(
+                  leading: Icon(
+                    m.kind == 'common' ? Icons.pool_rounded : Icons.electric_meter_rounded,
+                    color: SmeterColors.primary,
+                  ),
+                  title: Text(_meterTitle(m)),
+                  subtitle: Text('${m.label} · ${m.address}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: m.meterId == current ? const Icon(Icons.check_rounded, color: SmeterColors.primary) : null,
+                  onTap: () => Navigator.pop(ctx, m.meterId),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _meterId = picked);
+  }
 
   static DateTime get _today {
     final n = DateTime.now();
@@ -52,6 +109,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   HistoryArgs get _args => (from: _range.start, to: _range.end);
+  OwnerHistoryArgs _ownerArgs(String meterId) => (meterId: meterId, from: _range.start, to: _range.end);
 
   void _choose(_Preset p) {
     if (p == _Preset.custom) {
@@ -85,10 +143,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     });
   }
 
-  Future<void> _export() async {
+  Future<void> _export(String? meterId) async {
     setState(() => _exporting = true);
     try {
-      final file = await ref.read(tenantRepositoryProvider).exportHistory(_range.start, _range.end);
+      final file = meterId == null
+          ? await ref.read(tenantRepositoryProvider).exportHistory(_range.start, _range.end)
+          : await ref.read(landlordRepositoryProvider).exportHistory(meterId, _range.start, _range.end);
       if (!mounted) return;
       await SharePlus.instance.share(
         ShareParams(
@@ -112,7 +172,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final history = ref.watch(usageHistoryProvider(_args));
+    final meters = widget.owner ? ref.watch(metersProvider) : null;
+    final meterId = widget.owner ? _ownerMeter(meters?.value) : null;
+    final AsyncValue<UsageHistory> history;
+    if (!widget.owner) {
+      history = ref.watch(usageHistoryProvider(_args));
+    } else if (meterId != null) {
+      history = ref.watch(ownerHistoryProvider(_ownerArgs(meterId)));
+    } else if (meters!.hasError) {
+      history = AsyncValue.error(meters.error!, meters.stackTrace ?? StackTrace.current);
+    } else {
+      history = const AsyncValue.loading();
+    }
+    Future<void> refresh() {
+      if (!widget.owner) return ref.refresh(usageHistoryProvider(_args).future);
+      ref.invalidate(metersProvider);
+      return meterId == null ? Future<void>.value() : ref.refresh(ownerHistoryProvider(_ownerArgs(meterId)).future);
+    }
+
+    final noMeters = widget.owner && meters?.value != null && meters!.value!.isEmpty;
+    final meter = meterId == null ? null : meters?.value?.firstWhere((m) => m.meterId == meterId);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -121,18 +200,27 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           children: [
             PageTitle(
               'History',
-              subtitle: 'Your power use, day by day',
+              subtitle: widget.owner ? 'Each meter’s power use, day by day' : 'Your power use, day by day',
               trailing: _exporting
                   ? const Padding(
                       padding: EdgeInsets.all(12),
                       child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)),
                     )
                   : IconButton.filledTonal(
-                      onPressed: history.hasValue ? _export : null,
+                      onPressed: history.hasValue ? () => _export(meterId) : null,
                       tooltip: 'Export to Excel',
                       icon: const Icon(Icons.file_download_outlined),
                     ),
             ),
+            if (meter != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.xs),
+                child: _MeterPickerTile(
+                  meter: meter,
+                  canChange: (meters?.value?.length ?? 0) > 1,
+                  onTap: () => _pickMeter(meters!.value!, meter.meterId),
+                ),
+              ),
             _PresetBar(value: _preset, onChanged: _choose),
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, 0),
@@ -153,23 +241,77 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
             ),
             Expanded(
-              child: AsyncBody<UsageHistory>(
-                value: history,
-                skeleton: const SkeletonList(rows: 5),
-                onRefresh: () => ref.refresh(usageHistoryProvider(_args).future),
-                data: (h) => _HistoryList(
-                  history: h,
-                  filter: _filter,
-                  onFilter: (f) => setState(() => _filter = f),
-                  onExport: _exporting ? null : _export,
-                ),
-              ),
+              child: noMeters
+                  ? const EmptyState(
+                      icon: Icons.electric_meter_rounded,
+                      title: 'No meters yet',
+                      message: 'Add a meter and its history shows here.',
+                    )
+                  : AsyncBody<UsageHistory>(
+                      value: history,
+                      skeleton: const SkeletonList(rows: 5),
+                      onRefresh: refresh,
+                      data: (h) => _HistoryList(
+                        history: h,
+                        filter: _filter,
+                        onFilter: (f) => setState(() => _filter = f),
+                        onExport: _exporting ? null : () => _export(meterId),
+                        owner: widget.owner,
+                      ),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+String _meterTitle(Meter m) => m.kind == 'common' ? (m.commonLabel ?? 'Common areas') : m.tenantName;
+
+class _MeterPickerTile extends StatelessWidget {
+  const _MeterPickerTile({required this.meter, required this.canChange, required this.onTap});
+
+  final Meter meter;
+  final bool canChange;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: SmeterColors.primaryTint,
+    borderRadius: BorderRadius.circular(Radii.md),
+    child: InkWell(
+      onTap: canChange ? onTap : null,
+      borderRadius: BorderRadius.circular(Radii.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
+        child: Row(
+          children: [
+            Icon(
+              meter.kind == 'common' ? Icons.pool_rounded : Icons.electric_meter_rounded,
+              color: SmeterColors.primary,
+            ),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _meterTitle(meter),
+                    style: SmeterText.bodyStrong(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(meter.label, style: SmeterText.caption(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            if (canChange) Text('Change meter', style: SmeterText.small(color: SmeterColors.primary)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 String _rangeLabel(DateTimeRange r) {
@@ -223,12 +365,19 @@ class _PresetBar extends StatelessWidget {
 }
 
 class _HistoryList extends StatelessWidget {
-  const _HistoryList({required this.history, required this.filter, required this.onFilter, required this.onExport});
+  const _HistoryList({
+    required this.history,
+    required this.filter,
+    required this.onFilter,
+    required this.onExport,
+    this.owner = false,
+  });
 
   final UsageHistory history;
   final _Filter filter;
   final ValueChanged<_Filter> onFilter;
   final VoidCallback? onExport;
+  final bool owner;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +421,7 @@ class _HistoryList extends StatelessWidget {
             children: [
               _FilterChip(label: 'All days', selected: filter == _Filter.all, onTap: () => onFilter(_Filter.all)),
               _FilterChip(
-                label: 'Days I bought units',
+                label: owner ? 'Days with purchases' : 'Days I bought units',
                 selected: filter == _Filter.bought,
                 onTap: () => onFilter(_Filter.bought),
               ),

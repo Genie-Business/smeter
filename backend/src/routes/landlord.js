@@ -20,6 +20,7 @@ import { normalizePhone } from '../util/phone.js';
 import { applyDualSource, checkPrepaidB, dualSourceFields } from '../services/dual-source.js';
 import { syncTariff, syncTariffB } from '../services/head-end-tariffs.js';
 import { ownerPricesSchema, setOwnerPrices } from '../services/owner-prices.js';
+import { ownerView, sendHistory } from '../services/usage-history.js';
 import { landlordDto, meterDto, ownerSetup } from './dto.js';
 import { ownerFacilityRoutes } from './owner-facility.js';
 import { propertyRoutes } from './properties.js';
@@ -250,6 +251,14 @@ landlordRoutes.get('/meters/check/:meterId', async (req, res) => {
         : `Meter found (${info.isThreePhase ? 'three-phase' : 'single-phase'}). You can add it.`,
   });
 });
+
+// A meter's day-by-day history (owner's History screen) and its Excel export.
+for (const xlsx of [false, true]) {
+  landlordRoutes.get(`/meters/:meterId/usage/history${xlsx ? '.xlsx' : ''}`, async (req, res) => {
+    const meter = await ownedMeter(req.landlord, req.params.meterId);
+    await sendHistory(res, ownerView(meter), req.landlord, req.query, { xlsx });
+  });
+}
 
 landlordRoutes.get('/meters', async (req, res) => {
   const rows = await db().all("SELECT * FROM meters WHERE landlord_id = ? AND status != 'removed' ORDER BY id DESC", req.landlord.id);

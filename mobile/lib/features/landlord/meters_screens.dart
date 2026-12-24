@@ -653,6 +653,11 @@ class MeterDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(detail.value?.meter.tenantName ?? 'Meter'),
         actions: [
+          IconButton(
+            onPressed: () => context.go('/landlord/history?meter=${Uri.encodeQueryComponent(meterId)}'),
+            tooltip: 'Power history',
+            icon: const Icon(Icons.history_rounded),
+          ),
           if (detail.value != null)
             PopupMenuButton<String>(
               tooltip: 'More',

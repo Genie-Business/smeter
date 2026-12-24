@@ -18,7 +18,7 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/tenant/tenant_home_screen.dart';
 import 'features/tenant/tenant_profile_screen.dart';
 import 'features/tenant/tenant_recent_screens.dart';
-import 'features/tenant/history_screen.dart';
+import 'features/common/history_screen.dart';
 import 'features/tenant/usage_screen.dart';
 import 'shared/art3d.dart';
 import 'shared/widgets.dart';
@@ -55,6 +55,7 @@ const _fmNav = [
 const _landlordNav = [
   NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
   NavItem(Icons.electric_meter_outlined, Icons.electric_meter_rounded, 'Meters'),
+  NavItem(Icons.history_outlined, Icons.history_rounded, 'History'),
   NavItem(Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Payments'),
   NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
 ];
@@ -197,6 +198,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) => MeterDetailScreen(meterId: state.pathParameters['meterId']!),
                   ),
                 ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/landlord/history',
+                builder: (_, state) => HistoryScreen(owner: true, initialMeterId: state.uri.queryParameters['meter']),
               ),
             ],
           ),

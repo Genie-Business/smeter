@@ -12,6 +12,7 @@ const H = 3600e3;
 const METER = '47006000001';
 let api;
 let tenant;
+let owner;
 
 /** Files in a zip (Buffer) as { path: text }. */
 function unzip(buf) {
@@ -34,7 +35,8 @@ before(async () => {
   const reg = await api.call('POST', '/v1/auth/landlord/register', {
     body: { fullName: 'History Owner', email: 'hist@example.com', phone: '08035554444', password: 'correct-horse' },
   });
-  await completeOwnerSetup(api, reg.body.token);
+  owner = reg.body.token;
+  await completeOwnerSetup(api, owner);
   const add = await api.call('POST', '/v1/landlord/meters', {
     token: reg.body.token, body: { meterId: METER, address: '4 History Road, Yaba', tenantPhone: '08025554444', tenantEmail: 'hist-tenant@example.com' },
   });
@@ -99,4 +101,19 @@ test('tenants get their history and an Excel file of it', async () => {
   assert.match(res.headers.get('content-disposition'), /smeter-47006000001-.*\.xlsx/);
   const files = unzip(Buffer.from(await res.arrayBuffer()));
   assert.ok(files['xl/worksheets/sheet1.xml'].includes('Total used (kWh)'));
+});
+
+test('owners get any of their meters’ history and an Excel file of it, not other owners’', async () => {
+  const r = await api.call('GET', `/v1/landlord/meters/${METER}/usage/history?from=2026-12-01&to=2026-12-05`, { token: owner });
+  assert.equal(r.status, 200, r.text);
+  assert.ok(Array.isArray(r.body.days));
+  const res = await fetch(`${api.base}/v1/landlord/meters/${METER}/usage/history.xlsx`, { headers: { Authorization: `Bearer ${owner}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /spreadsheetml/);
+
+  const other = await api.call('POST', '/v1/auth/landlord/register', {
+    body: { fullName: 'Other Owner', email: 'other-hist@example.com', phone: '08035554445', password: 'correct-horse' },
+  });
+  const denied = await api.call('GET', `/v1/landlord/meters/${METER}/usage/history`, { token: other.body.token });
+  assert.equal(denied.status, 404);
 });

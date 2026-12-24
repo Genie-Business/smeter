@@ -1,8 +1,10 @@
 // Day-by-day power history for a meter: energy used on each source, what it
 // cost, and what was bought. Backs the app's History screen and its Excel export.
+import { z } from 'zod';
 import { db } from '../db.js';
 import { badRequest } from '../util/errors.js';
-import { koboToNaira } from '../util/http.js';
+import { koboToNaira, parse } from '../util/http.js';
+import { buildXlsx } from '../util/xlsx.js';
 import { tenancyStart, usageByDay, watDay } from './usage.js';
 
 export const HISTORY_MAX_DAYS = 92;
@@ -87,6 +89,35 @@ export async function usageHistory(meter, landlord, { from, to }) {
       ? (energy.fromPower ? 'Worked out from the power readings your meter sends every hour, so a day can be off by a little. Costs use the current price.' : 'Costs use the current price.')
       : 'Your meter loads tokens from its keypad, so only what you bought is shown.',
   };
+}
+
+const historyQuery = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-01').optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-31').optional(),
+});
+
+/** { from, to } from a request query; default: the last 30 days. */
+export function historyRange(query) {
+  const q = parse(historyQuery, query);
+  const to = q.to ?? watDay(new Date());
+  const from = q.from ?? watDay(new Date(Date.parse(`${to}T12:00:00+01:00`) - 29 * DAY));
+  return { from, to };
+}
+
+/** A meter as its owner sees it: its whole life, not only the current tenancy. */
+export const ownerView = (meter) => ({ ...meter, tenancy_started_at: null });
+
+/** Send a history as JSON, or as an .xlsx download when `xlsx` is set. */
+export async function sendHistory(res, meter, landlord, query, { xlsx = false } = {}) {
+  const h = await usageHistory(meter, landlord, historyRange(query));
+  if (!xlsx) return res.json(h);
+  const file = buildXlsx(historySheet(h, meter), { sheetName: 'Power history' });
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="smeter-${meter.meter_id}-${h.from}-to-${h.to}.xlsx"`,
+    'Cache-Control': 'no-store',
+  });
+  return res.send(file);
 }
 
 function emptyTotals() {

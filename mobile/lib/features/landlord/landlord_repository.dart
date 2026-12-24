@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/models.dart';
 
 Map<String, dynamic> _m(Object? o) => Map<String, dynamic>.from(o as Map);
+
+String _day(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class LandlordDashboard {
   LandlordDashboard(Map<String, dynamic> j)
@@ -143,6 +148,23 @@ class LandlordRepository {
   Future<Landlord> confirmBankChange(String code) async =>
       Landlord.fromJson(_m((await _api.post('/v1/landlord/bank/confirm', {'code': code}))['landlord']));
 
+  /// A meter's day-by-day history (owner's History screen).
+  Future<UsageHistory> history(String meterId, DateTime from, DateTime to) async => UsageHistory.fromJson(
+    await _api.get(
+      '/v1/landlord/meters/${Uri.encodeComponent(meterId)}/usage/history',
+      query: {'from': _day(from), 'to': _day(to)},
+    ),
+  );
+
+  /// That history as an Excel file.
+  Future<({Uint8List bytes, String fileName})> exportHistory(String meterId, DateTime from, DateTime to) async {
+    final r = await _api.getBytes(
+      '/v1/landlord/meters/${Uri.encodeComponent(meterId)}/usage/history.xlsx',
+      query: {'from': _day(from), 'to': _day(to)},
+    );
+    return (bytes: r.bytes, fileName: r.fileName ?? 'smeter-$meterId-${_day(from)}-to-${_day(to)}.xlsx');
+  }
+
   Future<List<Meter>> meters() async =>
       ((await _api.get('/v1/landlord/meters'))['meters'] as List).map((m) => Meter.fromJson(_m(m))).toList();
 
@@ -196,6 +218,7 @@ final landlordRepositoryProvider = Provider((ref) => LandlordRepository(ref.watc
 final landlordDashboardProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(landlordRepositoryProvider).dashboard(),
 );
+
 class MeterCheck {
   MeterCheck(Map<String, dynamic> j)
     : found = j['found'] as bool? ?? false,
@@ -210,6 +233,12 @@ class MeterCheck {
 }
 
 final landlordProfileProvider = FutureProvider.autoDispose((ref) => ref.watch(landlordRepositoryProvider).me());
+typedef OwnerHistoryArgs = ({String meterId, DateTime from, DateTime to});
+
+final ownerHistoryProvider = FutureProvider.autoDispose.family<UsageHistory, OwnerHistoryArgs>(
+  (ref, a) => ref.watch(landlordRepositoryProvider).history(a.meterId, a.from, a.to),
+);
+
 final metersProvider = FutureProvider.autoDispose((ref) => ref.watch(landlordRepositoryProvider).meters());
 final meterDetailProvider = FutureProvider.autoDispose.family<MeterDetail, String>(
   (ref, id) => ref.watch(landlordRepositoryProvider).meter(id),

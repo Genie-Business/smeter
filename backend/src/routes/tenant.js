@@ -8,9 +8,8 @@ import { listNotifications, markAllRead, unreadCount } from '../services/notific
 import { describeMeterEvent, sourceOfEvent } from '../services/meter-events.js';
 import { accrueServiceCharge } from '../services/service-charge.js';
 import { refreshMeter, syncDeliveries, syncPhase } from '../services/meter-sync.js';
-import { actualBalance, liveReading, monthSummary, unitsBalance, usageReport, watDay } from '../services/usage.js';
-import { historySheet, usageHistory } from '../services/usage-history.js';
-import { buildXlsx } from '../util/xlsx.js';
+import { actualBalance, liveReading, monthSummary, unitsBalance, usageReport } from '../services/usage.js';
+import { sendHistory } from '../services/usage-history.js';
 import { createFmChargePayment, createPurchase, createServicePayment, getPurchase, purchaseDto, quoteFor, settlePayment, sourcePrice } from '../services/vending.js';
 import { badRequest, notFound } from '../util/errors.js';
 import { koboToNaira, nairaToKobo, pageParams, parse } from '../util/http.js';
@@ -114,34 +113,12 @@ tenantRoutes.get('/usage', async (req, res) => {
 });
 
 // Day-by-day history (History screen) and its Excel export. Default: the last 30 days.
-const historyQuery = z.object({
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-01').optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-31').optional(),
-});
-function historyRange(query) {
-  const q = parse(historyQuery, query);
-  const to = q.to ?? watDay(new Date());
-  const from = q.from ?? watDay(new Date(Date.parse(`${to}T12:00:00+01:00`) - 29 * 24 * 3600 * 1000));
-  return { from, to };
-}
-
-tenantRoutes.get('/usage/history', async (req, res) => {
-  const range = historyRange(req.query);
-  res.json(await usageHistory(await syncPhase(req.meter), await landlordOf(req.meter), range));
-});
-
-tenantRoutes.get('/usage/history.xlsx', async (req, res) => {
-  const range = historyRange(req.query);
-  const meter = await syncPhase(req.meter);
-  const h = await usageHistory(meter, await landlordOf(meter), range);
-  const file = buildXlsx(historySheet(h, meter), { sheetName: 'Power history' });
-  res.set({
-    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'Content-Disposition': `attachment; filename="smeter-${meter.meter_id}-${h.from}-to-${h.to}.xlsx"`,
-    'Cache-Control': 'no-store',
+for (const xlsx of [false, true]) {
+  tenantRoutes.get(`/usage/history${xlsx ? '.xlsx' : ''}`, async (req, res) => {
+    const meter = await syncPhase(req.meter);
+    await sendHistory(res, meter, await landlordOf(meter), req.query, { xlsx });
   });
-  res.send(file);
-});
+}
 
 const amountBody = z.object({
   amount: z.coerce.number().positive('Enter an amount'),
