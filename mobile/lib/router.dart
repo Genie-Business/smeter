@@ -41,6 +41,7 @@ const _publicPaths = {
 const _tenantNav = [
   NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
   NavItem(Icons.insights_outlined, Icons.insights_rounded, 'Usage'),
+  NavItem(Icons.history_outlined, Icons.history_rounded, 'History'),
   NavItem(Icons.vpn_key_outlined, Icons.vpn_key_rounded, 'Tokens'),
   NavItem(Icons.person_outline_rounded, Icons.person_rounded, 'Profile'),
 ];
@@ -160,6 +161,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/tenant/usage', builder: (_, _) => const UsageScreen())],
           ),
           StatefulShellBranch(
+            routes: [GoRoute(path: '/tenant/history', builder: (_, _) => const HistoryScreen())],
+          ),
+          StatefulShellBranch(
             routes: [GoRoute(path: '/tenant/recent', builder: (_, _) => const TenantRecentsScreen())],
           ),
           StatefulShellBranch(
@@ -168,7 +172,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/tenant/notifications', builder: (_, _) => const NotificationsScreen()),
-      GoRoute(path: '/tenant/history', builder: (_, _) => const HistoryScreen()),
       GoRoute(
         path: '/tenant/purchases/:reference',
         builder: (_, state) => PurchaseDetailScreen(reference: state.pathParameters['reference']!),

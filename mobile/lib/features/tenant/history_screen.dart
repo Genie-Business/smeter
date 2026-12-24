@@ -90,17 +90,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     try {
       final file = await ref.read(tenantRepositoryProvider).exportHistory(_range.start, _range.end);
       if (!mounted) return;
-      await SharePlus.instance.share(ShareParams(
-        files: [
-          XFile.fromData(
-            file.bytes,
-            name: file.fileName,
-            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          ),
-        ],
-        fileNameOverrides: [file.fileName],
-        subject: 'smeter power history',
-      ));
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              file.bytes,
+              name: file.fileName,
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          fileNameOverrides: [file.fileName],
+          subject: 'smeter power history',
+        ),
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -112,56 +114,60 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     final history = ref.watch(usageHistoryProvider(_args));
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Power history'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: Space.sm),
-            child: _exporting
-                ? const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)),
-                  )
-                : IconButton(
-                    onPressed: history.hasValue ? _export : null,
-                    tooltip: 'Export to Excel',
-                    icon: const Icon(Icons.file_download_outlined),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageTitle(
+              'History',
+              subtitle: 'Your power use, day by day',
+              trailing: _exporting
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)),
+                    )
+                  : IconButton.filledTonal(
+                      onPressed: history.hasValue ? _export : null,
+                      tooltip: 'Export to Excel',
+                      icon: const Icon(Icons.file_download_outlined),
+                    ),
+            ),
+            _PresetBar(value: _preset, onChanged: _choose),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, 0),
+              child: InkWell(
+                onTap: _pickRange,
+                borderRadius: BorderRadius.circular(Radii.sm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.sm),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.date_range_rounded, size: 20, color: SmeterColors.primary),
+                      const SizedBox(width: Space.sm),
+                      Expanded(child: Text(_rangeLabel(_range), style: SmeterText.bodyStrong())),
+                      Text('Change', style: SmeterText.small(color: SmeterColors.primary)),
+                    ],
                   ),
-          ),
-        ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: AsyncBody<UsageHistory>(
+                value: history,
+                skeleton: const SkeletonList(rows: 5),
+                onRefresh: () => ref.refresh(usageHistoryProvider(_args).future),
+                data: (h) => _HistoryList(
+                  history: h,
+                  filter: _filter,
+                  onFilter: (f) => setState(() => _filter = f),
+                  onExport: _exporting ? null : _export,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _PresetBar(value: _preset, onChanged: _choose),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, 0),
-          child: InkWell(
-            onTap: _pickRange,
-            borderRadius: BorderRadius.circular(Radii.sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.sm),
-              child: Row(children: [
-                const Icon(Icons.date_range_rounded, size: 20, color: SmeterColors.primary),
-                const SizedBox(width: Space.sm),
-                Expanded(child: Text(_rangeLabel(_range), style: SmeterText.bodyStrong())),
-                Text('Change', style: SmeterText.small(color: SmeterColors.primary)),
-              ]),
-            ),
-          ),
-        ),
-        Expanded(
-          child: AsyncBody<UsageHistory>(
-            value: history,
-            skeleton: const SkeletonList(rows: 5),
-            onRefresh: () => ref.refresh(usageHistoryProvider(_args).future),
-            data: (h) => _HistoryList(
-              history: h,
-              filter: _filter,
-              onFilter: (f) => setState(() => _filter = f),
-              onExport: _exporting ? null : _export,
-            ),
-          ),
-        ),
-      ]),
     );
   }
 }
@@ -191,29 +197,29 @@ class _PresetBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 52,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
-          children: [
-            for (final p in _Preset.values)
-              Padding(
-                padding: const EdgeInsets.only(right: Space.sm),
-                child: ChoiceChip(
-                  label: Text(_labels[p]!),
-                  avatar: p == _Preset.custom ? const Icon(Icons.edit_calendar_rounded, size: 16) : null,
-                  selected: value == p,
-                  onSelected: (_) => onChanged(p),
-                  selectedColor: SmeterColors.primarySoft,
-                  labelStyle: SmeterText.small(color: value == p ? SmeterColors.primaryInk : SmeterColors.inkSoft)
-                      .copyWith(fontWeight: FontWeight.w600),
-                  side: BorderSide(color: value == p ? SmeterColors.primary : SmeterColors.line),
-                  showCheckmark: false,
-                ),
-              ),
-          ],
-        ),
-      );
+    height: 52,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+      children: [
+        for (final p in _Preset.values)
+          Padding(
+            padding: const EdgeInsets.only(right: Space.sm),
+            child: ChoiceChip(
+              label: Text(_labels[p]!),
+              avatar: p == _Preset.custom ? const Icon(Icons.edit_calendar_rounded, size: 16) : null,
+              selected: value == p,
+              onSelected: (_) => onChanged(p),
+              selectedColor: SmeterColors.primarySoft,
+              labelStyle: SmeterText.small(color: value == p ? SmeterColors.primaryInk : SmeterColors.inkSoft)
+                  .copyWith(fontWeight: FontWeight.w600),
+              side: BorderSide(color: value == p ? SmeterColors.primary : SmeterColors.line),
+              showCheckmark: false,
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class _HistoryList extends StatelessWidget {
@@ -227,12 +233,19 @@ class _HistoryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = history;
-    final shown = h.days.where((d) => switch (filter) {
-          _Filter.bought => d.purchases > 0,
-          _Filter.sourceB => d.kwhB > 0,
-          _Filter.all => true,
-        }).toList();
-    final maxKwh = h.days.fold<double>(0, (m, d) => math.max(m, h.metered ? d.totalKwh : d.unitsBought + d.unitsBoughtB));
+    final shown = h.days
+        .where(
+          (d) => switch (filter) {
+            _Filter.bought => d.purchases > 0,
+            _Filter.sourceB => d.kwhB > 0,
+            _Filter.all => true,
+          },
+        )
+        .toList();
+    final maxKwh = h.days.fold<double>(
+      0,
+      (m, d) => math.max(m, h.metered ? d.totalKwh : d.unitsBought + d.unitsBoughtB),
+    );
 
     // Days grouped under a month heading.
     final children = <Widget>[];
@@ -273,7 +286,11 @@ class _HistoryList extends StatelessWidget {
           ),
         ),
         if (shown.isEmpty)
-          const EmptyState(icon: Icons.history_rounded, title: 'No days match', message: 'Try another filter or date range.')
+          const EmptyState(
+            icon: Icons.history_rounded,
+            title: 'No days match',
+            message: 'Try another filter or date range.',
+          )
         else
           ...children,
         if (h.note != null)
@@ -304,17 +321,17 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(right: Space.sm),
-        child: FilterChip(
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onTap(),
-          selectedColor: SmeterColors.primarySoft,
-          checkmarkColor: SmeterColors.primary,
-          labelStyle: SmeterText.small(color: selected ? SmeterColors.primaryInk : SmeterColors.inkSoft),
-          side: BorderSide(color: selected ? SmeterColors.primary : SmeterColors.line),
-        ),
-      );
+    padding: const EdgeInsets.only(right: Space.sm),
+    child: FilterChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: SmeterColors.primarySoft,
+      checkmarkColor: SmeterColors.primary,
+      labelStyle: SmeterText.small(color: selected ? SmeterColors.primaryInk : SmeterColors.inkSoft),
+      side: BorderSide(color: selected ? SmeterColors.primary : SmeterColors.line),
+    ),
+  );
 }
 
 class _Summary extends StatelessWidget {
@@ -328,37 +345,64 @@ class _Summary extends StatelessWidget {
     final t = h.totals;
     final bought = t.unitsBought + t.unitsBoughtB;
     return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(h.metered ? 'Used in this period' : 'Bought in this period', style: SmeterText.small()),
-        const SizedBox(height: Space.xs),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(units(h.metered ? t.totalKwh : bought), style: SmeterText.figure(32, color: SmeterColors.primary)),
-          const SizedBox(width: 6),
-          Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('kWh', style: SmeterText.bodyStrong())),
-          const Spacer(),
-          if (h.metered)
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(naira(t.cost), style: SmeterText.figure(18)),
-              Text('at today’s price', style: SmeterText.caption()),
-            ]),
-        ]),
-        if (h.isDual && h.metered && t.totalKwh > 0) ...[
-          const SizedBox(height: Space.md),
-          _SplitBar(a: t.kwh, b: t.kwhB, height: 10),
-          const SizedBox(height: Space.sm),
-          Row(children: [
-            _Legend(color: sourceColor('a'), text: '${h.labelA} ${kwh(t.kwh)}'),
-            const SizedBox(width: Space.lg),
-            _Legend(color: sourceColor('b'), text: '${h.labelB} ${kwh(t.kwhB)}'),
-          ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(h.metered ? 'Used in this period' : 'Bought in this period', style: SmeterText.small()),
+          const SizedBox(height: Space.xs),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(units(h.metered ? t.totalKwh : bought), style: SmeterText.figure(32, color: SmeterColors.primary)),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('kWh', style: SmeterText.bodyStrong()),
+              ),
+              const Spacer(),
+              if (h.metered)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(naira(t.cost), style: SmeterText.figure(18)),
+                    Text('at today’s price', style: SmeterText.caption()),
+                  ],
+                ),
+            ],
+          ),
+          if (h.isDual && h.metered && t.totalKwh > 0) ...[
+            const SizedBox(height: Space.md),
+            _SplitBar(a: t.kwh, b: t.kwhB, height: 10),
+            const SizedBox(height: Space.sm),
+            Row(
+              children: [
+                _Legend(color: sourceColor('a'), text: '${h.labelA} ${kwh(t.kwh)}'),
+                const SizedBox(width: Space.lg),
+                _Legend(color: sourceColor('b'), text: '${h.labelB} ${kwh(t.kwhB)}'),
+              ],
+            ),
+          ],
+          const Divider(height: Space.xxl),
+          Row(
+            children: [
+              if (h.metered)
+                Expanded(
+                  child: _MiniStat(label: 'Average a day', value: kwh(h.avgDailyKwh)),
+                ),
+              Expanded(
+                child: _MiniStat(label: 'Units bought', value: kwh(bought)),
+              ),
+              Expanded(
+                child: _MiniStat(
+                  label: 'Paid',
+                  value: naira(t.amountPaid),
+                  caption: '${t.purchases} purchase${t.purchases == 1 ? '' : 's'}',
+                ),
+              ),
+            ],
+          ),
         ],
-        const Divider(height: Space.xxl),
-        Row(children: [
-          if (h.metered) Expanded(child: _MiniStat(label: 'Average a day', value: kwh(h.avgDailyKwh))),
-          Expanded(child: _MiniStat(label: 'Units bought', value: kwh(bought))),
-          Expanded(child: _MiniStat(label: 'Paid', value: naira(t.amountPaid), caption: '${t.purchases} purchase${t.purchases == 1 ? '' : 's'}')),
-        ]),
-      ]),
+      ),
     );
   }
 }
@@ -371,16 +415,19 @@ class _MiniStat extends StatelessWidget {
   final String? caption;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: SmeterText.caption()),
-        const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(value, style: SmeterText.bodyStrong()),
-        ),
-        if (caption != null) Text(caption!, style: SmeterText.caption()),
-      ]);
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: SmeterText.caption()),
+      const SizedBox(height: 2),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(value, style: SmeterText.bodyStrong()),
+      ),
+      if (caption != null) Text(caption!, style: SmeterText.caption()),
+    ],
+  );
 }
 
 class _Legend extends StatelessWidget {
@@ -390,11 +437,18 @@ class _Legend extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(text, style: SmeterText.small(color: SmeterColors.inkSoft)),
-      ]);
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Text(text, style: SmeterText.small(color: SmeterColors.inkSoft)),
+    ],
+  );
 }
 
 /// A bar split between the two sources, as a share of `max` (or of its own total).
@@ -420,10 +474,20 @@ class _SplitBar extends StatelessWidget {
             ? null
             : FractionallySizedBox(
                 widthFactor: math.max(scale, 0.02),
-                child: Row(children: [
-                  if (a > 0) Expanded(flex: math.max(1, (a / total * 1000).round()), child: Container(color: sourceColor('a'))),
-                  if (b > 0) Expanded(flex: math.max(1, (b / total * 1000).round()), child: Container(color: sourceColor('b'))),
-                ]),
+                child: Row(
+                  children: [
+                    if (a > 0)
+                      Expanded(
+                        flex: math.max(1, (a / total * 1000).round()),
+                        child: Container(color: sourceColor('a')),
+                      ),
+                    if (b > 0)
+                      Expanded(
+                        flex: math.max(1, (b / total * 1000).round()),
+                        child: Container(color: sourceColor('b')),
+                      ),
+                  ],
+                ),
               ),
       ),
     );
@@ -453,44 +517,63 @@ class _DayRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.md),
           border: Border.all(color: SmeterColors.line),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            SizedBox(
-              width: 46,
-              child: Column(children: [
-                Text(DateFormat('EEE').format(d.date).toUpperCase(), style: SmeterText.caption()),
-                Text('${d.date.day}', style: SmeterText.figure(20, color: today ? SmeterColors.primary : SmeterColors.ink)),
-              ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 46,
+                  child: Column(
+                    children: [
+                      Text(DateFormat('EEE').format(d.date).toUpperCase(), style: SmeterText.caption()),
+                      Text(
+                        '${d.date.day}',
+                        style: SmeterText.figure(20, color: today ? SmeterColors.primary : SmeterColors.ink),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(kwh(value), style: SmeterText.bodyStrong()),
+                          if (today) ...[const SizedBox(width: Space.sm), const Pill('So far today', tone: Tone.brand)],
+                          const Spacer(),
+                          if (h.metered) Text(naira(d.cost), style: SmeterText.small(color: SmeterColors.inkSoft)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      _SplitBar(a: h.metered ? d.kwh : bought, b: h.metered ? d.kwhB : 0, max: maxKwh),
+                      if (h.isDual && h.metered && d.totalKwh > 0) ...[
+                        const SizedBox(height: 6),
+                        Text('${h.labelA} ${kwh(d.kwh)} · ${h.labelB} ${kwh(d.kwhB)}', style: SmeterText.caption()),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Text(kwh(value), style: SmeterText.bodyStrong()),
-                  if (today) ...[const SizedBox(width: Space.sm), const Pill('So far today', tone: Tone.brand)],
-                  const Spacer(),
-                  if (h.metered) Text(naira(d.cost), style: SmeterText.small(color: SmeterColors.inkSoft)),
-                ]),
-                const SizedBox(height: 6),
-                _SplitBar(a: h.metered ? d.kwh : bought, b: h.metered ? d.kwhB : 0, max: maxKwh),
-                if (h.isDual && h.metered && d.totalKwh > 0) ...[
-                  const SizedBox(height: 6),
-                  Text('${h.labelA} ${kwh(d.kwh)} · ${h.labelB} ${kwh(d.kwhB)}', style: SmeterText.caption()),
-                ],
-              ]),
-            ),
-          ]),
-          if (d.purchases > 0 && h.metered) ...[
-            const SizedBox(height: Space.sm),
-            Padding(
-              padding: const EdgeInsets.only(left: 58),
-              child: Wrap(spacing: Space.sm, runSpacing: Space.xs, children: [
-                Pill('Bought ${kwh(bought)}', tone: Tone.success, icon: Icons.bolt_rounded),
-                Pill(naira(d.amountPaid), tone: Tone.neutral),
-              ]),
-            ),
+            if (d.purchases > 0 && h.metered) ...[
+              const SizedBox(height: Space.sm),
+              Padding(
+                padding: const EdgeInsets.only(left: 58),
+                child: Wrap(
+                  spacing: Space.sm,
+                  runSpacing: Space.xs,
+                  children: [
+                    Pill('Bought ${kwh(bought)}', tone: Tone.success, icon: Icons.bolt_rounded),
+                    Pill(naira(d.amountPaid), tone: Tone.neutral),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }

@@ -68,19 +68,11 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
           PageTitle(
             manual ? 'Units bought' : 'Usage',
             subtitle: manual ? 'Based on your token purchases' : 'Energy your meter has recorded',
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton.filledTonal(
-                onPressed: () => context.push('/tenant/history'),
-                tooltip: 'History and export',
-                icon: const Icon(Icons.history_rounded),
-              ),
-              const SizedBox(width: Space.sm),
-              IconButton.filledTonal(
-                onPressed: _pickDate,
-                tooltip: 'Pick a date',
-                icon: const Icon(Icons.calendar_month_rounded),
-              ),
-            ]),
+            trailing: IconButton.filledTonal(
+              onPressed: _pickDate,
+              tooltip: 'Pick a date',
+              icon: const Icon(Icons.calendar_month_rounded),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -119,7 +111,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                   _ChartCard(report: r),
                   const SizedBox(height: Space.md),
                   AppCard(
-                    onTap: () => context.push('/tenant/history'),
+                    onTap: () => context.go('/tenant/history'),
                     padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
                     child: Row(children: [
                       const Icon(Icons.history_rounded, color: SmeterColors.primary),
